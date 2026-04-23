@@ -3,7 +3,11 @@
 FWLXchecklist, version 2026yyxx
 Licensed under the EUPL v1.2: https://eupl.eu/
 
- ]]
+Disclaimer:
+This project received limited assistance from Lumo AI (lumo.proton.me), but only exclusively for finding correct syntaxes or generating the concepts and structure of some functions.
+No AI generated code was used without checking, changes and adaptions. All code (including bugs) in this project is therefore the product of a human.
+
+]]
 --[[
 
 REQUIREMENTS
@@ -16,6 +20,7 @@ end
 --[[ Required modules,DO NOT MODIFY LOAD ORDER! ]]
 FWLXCL_ffi = require ("ffi")                       -- LuaJIT FFI module
 require("FWLXchecklist/FWLXchecklist_Core_Lib") -- Library file
+require("FWLXchecklist/FWLXchecklist_Core_Drefs")   -- Library file
 require("FWLXchecklist/FWLXchecklist_UI_Lib")   -- Library file
 --[[
 

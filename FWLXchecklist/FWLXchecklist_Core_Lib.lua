@@ -35,9 +35,9 @@ FWLXCL_ConfigVars = {
 --[[ The container for FWLXCL color definition: {{white,1.0,1.0,1.0},{red,0.5,0.5,0.5},...} ]]
 FWLXCL_Checklist_Colors = {}
 --[[ The container for FWLXCL checklist: {
-{"Name of page",
-{{sw_..,value},left side, right side,{{dataref,operation},"comparator",{dataref,operation},"comparator",...}},
-{{sw_..,value},left side, right side,{{dataref,operation},"comparator",{dataref,operation},"comparator",...}},
+{{"Section name", "Name of first page"},
+{{sw_..,value},left side, right side,{"dataref evaluation string","comparator","dataref evaluation string","comparator",...}},
+{{sw_..,value},left side, right side,{"dataref evaluation string","comparator","dataref evaluation string","comparator",...}},
 ...
 }
 ]]
@@ -75,13 +75,25 @@ FWLXCL_ffi.cdef([[
     void XPLMCheckMenuItemState(XPLMMenuID inMenu,int index,XPLMMenuCheck *outCheck);
     void XPLMEnableMenuItem(XPLMMenuID inMenu,int index,int enabled);
     void XPLMRemoveMenuItem(XPLMMenuID inMenu,int inIndex);
+    /* XPLMDataAccess */
+    typedef void *XPLMDataRef;
+    typedef int XPLMDataTypeID;
+    XPLMDataRef XPLMFindDataRef(const char *inDataRefName);
+    XPLMDataTypeID XPLMGetDataRefTypes(XPLMDataRef inDataRef);
+    int XPLMCanWriteDataRef(XPLMDataRef inDataRef);
+    int XPLMGetDatai(XPLMDataRef inDataRef);
+    void XPLMSetDatai(XPLMDataRef inDataRef,int inValue);
+    float XPLMGetDataf(XPLMDataRef inDataRef);
+    void XPLMSetDataf(XPLMDataRef inDataRef,float inValue);
+    double XPLMGetDatad(XPLMDataRef inDataRef);
+    void XPLMSetDatad(XPLMDataRef inDataRef,double inValue);
+    int XPLMGetDatavi(XPLMDataRef inDataRef,int *outValues,int inOffset,int inMax);
+    void XPLMSetDatavi(XPLMDataRef inDataRef,int *inValues,int inoffset,int inCount);
+    int XPLMGetDatavf(XPLMDataRef inDataRef,int *outValues,int inOffset,int inMax);
+    void XPLMSetDatavf(XPLMDataRef inDataRef,float *inValues,int inoffset,int inCount);
+    int XPLMGetDatab(XPLMDataRef inDataRef,void *outValue,int inOffset,int inMaxBytes);
+    void XPLMSetDatab(XPLMDataRef inDataRef,void *inValue,int inOffset,int inLength);
     ]])
---[[
-
-DATAREFS
-
-]]
-FWLXCL_DR_VR_Status = dataref_table("sim/graphics/VR/enabled")
 --[[
 
 TABLE ACCESSOR FUNCTION LIBRARY
@@ -251,7 +263,7 @@ function FWLXCL_ConfigFileRead(inputfile,outputtable)
     elseif FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then print("FWLXchecklist configuration file not found at "..inputfile) end
 end
 --[[ Splits a line at the designated delimiter, returns a table ]]
-function FWLCL_SplitString(input,delim)
+function FWLXCL_SplitString(input,delim)
     local output = {}
     --print("Line splitting in: "..input)
     for i in string.gmatch(input,delim) do table.insert(output,i) end
@@ -283,9 +295,9 @@ function FWLXCL_ChecklistParse(inputfile)
             line = line:gsub("[\r\n]","") -- Remove carriage returns and new lines
             -- Pick up color definitions
             if string.match(line,"^sw_define_colour:") then
-                local splitline = FWLCL_SplitString(line,"([^:]+)") -- Split the entire line
+                local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
                 FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors+1] = {tostring(splitline[2]),1.0,1.0,1.0} -- Add new color definition table with a sub-table for the RGBA values
-                local splitcolorvals = FWLCL_SplitString(splitline[3],"([^,]+)") -- Split the color values
+                local splitcolorvals = FWLXCL_SplitString(splitline[3],"([^,]+)") -- Split the color values
                 for j=1,#splitcolorvals do -- Add
                     FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = string.gsub(splitcolorvals[j],"%s+","")
                     FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = tonumber(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1])
@@ -294,9 +306,9 @@ function FWLXCL_ChecklistParse(inputfile)
             end
             -- Pick up a start of a checklist page or section
             if string.match(line,"^sw_checklist:") then
-                local splitline = FWLCL_SplitString(line,"([^:]+)") -- Split the entire line
+                local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
                 if #splitline == 3 then -- Three items means a new section
-                    FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages+1] = {tostring(splitline[3])} -- Add a new section to the checklist table with the very first item being the name
+                    FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages+1] = {{tostring(splitline[3]),tostring(splitline[2])}} -- Add a new section to the checklist table with the very first item being the name
                     --logMsg(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][1])
                 end
             end
@@ -314,7 +326,7 @@ function FWLXCL_ChecklistParse(inputfile)
                     if string.find(line_rest2,":") ~= nil then -- Only proceed if there is a line rest
                     temptable[3] = string.sub(line_rest2,1,string.find(line_rest2,":")-1) -- Line element 3: Between the "|" and the next ":"
                     local line_rest3 = string.sub(line_rest2,string.find(line_rest2,":")+1) -- Extract string after the ":"
-                    -- 4) DATAREFS AND OPERATORS -- Heavy help from Lumo AI (Lumo.proton.me) here; MASSIVE apologies!
+                    -- 4) DATAREFS AND OPERATORS
                     if line_rest3 ~= "" then -- Handle the dataref part of the lines
                         line_rest3 = (string.gsub(line_rest3, "^%s*(.-)%s*$", "%1")) -- Trim leading and trailing whitespace from input line
                         -- Split input line rest at the "&&" or "||" operators
@@ -347,6 +359,7 @@ function FWLXCL_ChecklistParse(inputfile)
                         for i, part in ipairs(parts) do
                             part = string.gsub(part, "^%(", "")  -- Remove opening (, if present
                             part = string.gsub(part, "%)$", "")  -- Remove closing ), if present
+                            --[[
                             -- Find position of last ":" (separator between dataref and value)
                             local colonPos = nil
                             for j = 1, #part do
@@ -360,6 +373,8 @@ function FWLXCL_ChecklistParse(inputfile)
                             else
                                 table.insert(temptable2,{tostring(part),""}) -- No ":" found, store whole part as path with nil value
                             end
+                            ]]
+                            table.insert(temptable2,tostring(part))
                             -- Add operator after each part (except the last one)
                             if i <= #operators then
                                 table.insert(temptable2, operators[i])
