@@ -13,17 +13,20 @@ local FWLXCL_ImguiColors={Passive=0x33FFAE00,Active=0xBBFFAE00,Text=0xFFC8C8C8,N
 local FWLXCL_Menu_ID = nil                   -- ID of the FWLXchecklist menu
 local FWLXCL_Menu_Pointer = FWLXCL_ffi.new("const char")
 local FWLXCL_Menu_Items = {
-    " Window",                  -- Item 1, KEEP AS FIRST
-    "[Separator]",              -- Item 2
-    "Auto-Check Items",         -- Item 3
-    "Verbose Output",           -- Item 4
-    "Reset Window Size & Pos.", -- Item 5
+    " Window",                  -- Item 1, ALWAYS FIRST
+    "Check Current Item",       -- Item 2
+    "[Separator]",              -- Item 3
+    "Auto-Check Items",         -- Item 4
+    "Verbose Output",           -- Item 5
+    "Reset Window Size & Pos.", -- Item 6
+    "[Separator]",              -- Item 7
 }
 local FWLXCL_Menu_Indices = {}
 for i=1,#FWLXCL_Menu_Items do FWLXCL_Menu_Indices[i] = 0 end -- Populate menu indices array
 local FWLXCL_Window_ID = nil    -- Window ID
 local FWLXCL_Window = {X=0,Y=0,W=0,H=0} -- Window properties
 local FWLXCL_MainArea = {Mode="",ClistNum=-1,ClistNumOld=-1,CursorPos=-1,CursorPosOld=-1,LastCheckable=-1}
+local FWLXCL_Dataref_Container = {} -- Container for checklist item datarefs; structure: {{ 1: string, 2: handle, 3: index, 4: old value, 5: evaluation string, 6: evaluation result},"&&" or "||",{ 1: string, 2: handle, 3: index, 4: old value, 5: evaluation string, 6: evaluation result}, etc.}
 --[[
 
 DATAREFS
@@ -41,17 +44,17 @@ local function FWLXCL_Menu_Callback(itemref)
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Open",2) == 0 then FWLXCL_Window_Open() else FWLXCL_Window_Close(FWLXCL_Window_ID) end
         FWLXCL_Menu_Watchdog(1)
     end
-    if itemref == FWLXCL_Menu_Items[3] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,0) end
-        FWLXCL_Menu_Watchdog(3)
-        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
-    end
     if itemref == FWLXCL_Menu_Items[4] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,0) end
         FWLXCL_Menu_Watchdog(4)
         FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
     end
     if itemref == FWLXCL_Menu_Items[5] then
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+        FWLXCL_Menu_Watchdog(5)
+        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+    end
+    if itemref == FWLXCL_Menu_Items[6] then
         if FWLXCL_Window_ID ~= nil then
             float_wnd_set_geometry(FWLXCL_Window_ID,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
         end
@@ -68,7 +71,9 @@ function FWLXCL_Menu_Init()
         FWLXCL_Menu_ID = FWLXCL_XPLM.XPLMCreateMenu(FWLXCL_UtilityName,nil,0,function(inMenuRef,inItemRef) FWLXCL_Menu_Callback(inItemRef) end,FWLXCL_ffi.cast("void *",FWLXCL_Menu_Pointer))
         local windowcommand = XPLMFindCommand(FWLXCL_UtilityName.."/Window/Toggle")
         if windowcommand ~= nil then FWLXCL_XPLM.XPLMAppendMenuItemWithCommand(FWLXCL_Menu_ID,FWLXCL_Menu_Items[1],windowcommand) end
-        for i=2,#FWLXCL_Menu_Items do
+        local checkcommand = XPLMFindCommand(FWLXCL_UtilityName.."/Item/Check")
+        if checkcommand ~= nil then FWLXCL_XPLM.XPLMAppendMenuItemWithCommand(FWLXCL_Menu_ID,FWLXCL_Menu_Items[2],checkcommand) end
+        for i=3,#FWLXCL_Menu_Items do
             if FWLXCL_Menu_Items[i] ~= "[Separator]" then
                 FWLXCL_Menu_Pointer = FWLXCL_Menu_Items[i]
                 FWLXCL_Menu_Indices[i] = FWLXCL_XPLM.XPLMAppendMenuItem(FWLXCL_Menu_ID,FWLXCL_Menu_Items[i],FWLXCL_ffi.cast("void *",FWLXCL_Menu_Pointer),1)
@@ -77,8 +82,8 @@ function FWLXCL_Menu_Init()
             end
         end
         FWLXCL_Menu_Watchdog(1)        -- Watchdog for menu item 1
-        FWLXCL_Menu_Watchdog(3)        -- Watchdog for menu item 3
         FWLXCL_Menu_Watchdog(4)        -- Watchdog for menu item 4
+        FWLXCL_Menu_Watchdog(5)        -- Watchdog for menu item 5
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then print("FWLXchecklist menu built!") end
     end
 end
@@ -149,6 +154,12 @@ function FWLXCL_ItemTooltip(string)
         imgui.EndTooltip()
     end
 end
+--[[ Manually checks an item, used for the key command ]]
+function FWLXCL_Manual_Check()
+    if FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][FWLXCL_MainArea.CursorPos][1][2] > -1 then
+        FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][FWLXCL_MainArea.CursorPos][1][2] = 1
+    end
+end
 --[[ Generates checkboxes for checkable items ]]
 local function FWLXCL_ItemCheckmark(index_list,index_item)
     local checked = false
@@ -157,6 +168,25 @@ local function FWLXCL_ItemCheckmark(index_list,index_item)
     if changed then
         if newVal == true then FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 1 else FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 0 end
     end
+end
+
+--[[ Buttons for checkable items; checked items will have an invisible button ]]
+local function FWLXCL_Checkable_Button(index_list,index_item,mode,tooltip)
+    if FWLXCL_Checklist_Pages[index_list][index_item][1][2] == 0 then
+        imgui.PushStyleColor(imgui.constant.Col.Button,FWLXCL_ImguiColors.Passive)
+        imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,FWLXCL_ImguiColors.Active)
+        imgui.PushStyleColor(imgui.constant.Col.ButtonActive,FWLXCL_ImguiColors.Active)
+        if imgui.Button(mode.."##"..index_item,20,20) then FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 1 end
+        imgui.PopStyleColor()
+    end
+    if FWLXCL_Checklist_Pages[index_list][index_item][1][2] == 1 then
+        imgui.PushStyleColor(imgui.constant.Col.Button,0x00FFAE00)
+        imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,0x00FFAE00)
+        imgui.PushStyleColor(imgui.constant.Col.ButtonActive,0x00FFAE00)
+        if imgui.Button("OK##"..index_item,20,20) then end
+        imgui.PopStyleColor()
+    end
+    FWLXCL_ItemTooltip(tooltip)
 end
 --[[ Parses Strings that contain colored text, e.g. "\red\Red text, then \green\ green Text"]]
 local function FWLXCL_ColoredStringParse(instring)
@@ -201,6 +231,8 @@ local function FWLXCL_Reset_Checkables(index)
     for i=2,#FWLXCL_Checklist_Pages[index] do
         if FWLXCL_Checklist_Pages[index][i][1][2] == 1 then FWLXCL_Checklist_Pages[index][i][1][2] = 0 end
     end
+    FWLXCL_MainArea.CursorPos = -1
+    FWLXCL_MainArea.CursorPosOld = -1
 end
 --[[ Searches for a Checklist ]]
 local function FWLXCL_Search_For_Checklist(search_term)
@@ -217,25 +249,13 @@ local function FWLXCL_UI_ClistPage()
         float_wnd_set_title(FWLXCL_Window_ID,FWLXCL_UtilityName.." ("..FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][1][1]..")") -- Set the current Checklist's title in the window title
         FWLXCL_MainArea.LastCheckable = -1 -- Resets the index of the last checkable item on the page
         FWLXCL_MainArea.CursorPos = -1 -- Reset the cursor position
+        FWLXCL_MainArea.CursorPosOld = -1 -- Reset the cursor position
         for i=2,#FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum] do -- Find the index of the last checkable item on the page
             if FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] > -1 then FWLXCL_MainArea.LastCheckable = i end
         end
-
         FWLXCL_MainArea.ClistNumOld = FWLXCL_MainArea.ClistNum
     end
     FWLXCL_Checkable_Cursor(FWLXCL_MainArea.ClistNum) -- Controls the checkable item cursor
-    -- [[ HEADER; Column width slider ]]
-    imgui.Columns(2,nil,false)
-    imgui.SetColumnWidth(0,30) imgui.SetColumnWidth(1,(FWLXCL_Window.W-60))
-    if imgui.Button("E",20,20) then end
-    FWLXCL_ItemTooltip("[Inop] Edit this page.")
-    imgui.NextColumn()
-    imgui.PushItemWidth((FWLXCL_Window.W-80))
-    local changed, newVal = imgui.SliderFloat("##col_ratio",FWLXCL_GetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2),0.2,0.9,"%.2f")
-    if changed then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2,newVal) end
-    imgui.NextColumn()
-    imgui.PopItemWidth()
-    imgui.Columns()
     -- [[ CHECKLIST ]]
     local Column_Widths = {30,math.floor((FWLXCL_Window.W-60)*FWLXCL_GetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2)),(math.ceil(FWLXCL_Window.W-60)*(1-FWLXCL_GetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2)))}
     -- Columns here
@@ -244,19 +264,27 @@ local function FWLXCL_UI_ClistPage()
     imgui.SetColumnWidth(1,Column_Widths[2])
     imgui.SetColumnWidth(2,Column_Widths[3])
     for i=2,#FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum] do
-        -- Text
+        -- Ignore "sw_continue"
         if FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][1] ~= "sw_continue" then
-            -- CHECKBOX
+            -- Is the item checkable?
             if FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] > -1 then
-                FWLXCL_ItemCheckmark(FWLXCL_MainArea.ClistNum,i)
                 if #FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i] > 3 then
+                    -- Handle the cursor and datarefs
                     if FWLXCL_MainArea.CursorPos == i then -- Only evaluate datarefs when the evaluation cursor is here
-                        if FWLXCL_MainArea.CursorPos ~= FWLXCL_MainArea.CursorPosOld then FWLXCL_Evaluate_Datarefs(FWLXCL_MainArea.ClistNum,i,"Init") FWLXCL_MainArea.CursorPosOld = FWLXCL_MainArea.CursorPos
-                        else FWLXCL_Evaluate_Datarefs(FWLXCL_MainArea.ClistNum,i,nil) end
+                        if FWLXCL_MainArea.CursorPos ~= FWLXCL_MainArea.CursorPosOld then
+                            FWLXCL_Dataref_Container = {} -- Purge dataref container
+                            FWLXCL_Initialize_Dataref_Container(FWLXCL_MainArea.ClistNum,i,FWLXCL_Dataref_Container) -- Initialize the dataref container
+                            FWLXCL_MainArea.CursorPosOld = FWLXCL_MainArea.CursorPos -- Update the old cursor position
+                        end
+                        if FWLXCL_MainArea.CursorPos == FWLXCL_MainArea.CursorPosOld and #FWLXCL_Dataref_Container == #FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][4] then
+                            if FWLXCL_Evaluate_Datarefs(FWLXCL_Dataref_Container) and FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] ~= 1 then FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] = 1 end -- Evaluate the datarefs of the checklist item and if the result is true, check the item
+                        end
                     end
-                    FWLXCL_ItemTooltip("Item dataref operrations:\n"..FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][4],","))
+                    -- Draw a button to check this item or display its status
+                    FWLXCL_Checkable_Button(FWLXCL_MainArea.ClistNum,i,"A","Item dataref operations:\n"..FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][4],","))
                 else
-                    FWLXCL_ItemTooltip("This item must be checked manually.")
+                    -- Draw a button to check this item or display its status
+                    FWLXCL_Checkable_Button(FWLXCL_MainArea.ClistNum,i,"M","This item must be checked manually.")
                 end
             end
             imgui.NextColumn()
@@ -280,6 +308,7 @@ local function FWLXCL_UI_ClistPage()
             -- Look for the checklist specified in sw_continue and get its index; if none specified or clist not found, go to the next checklist
             local searchresult = FWLXCL_Search_For_Checklist(FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][#FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum]][2])
             if searchresult == 0 then FWLXCL_MainArea.ClistNum = FWLXCL_MainArea.ClistNum + 1 else FWLXCL_MainArea.ClistNum = searchresult end
+            FWLXCL_Reset_Checkables(FWLXCL_MainArea.ClistNum)
         end
     end
 end
@@ -296,18 +325,25 @@ local function FWLXCL_UI_IndexPage()
 end
 --[[ Top Button Bar ]]
 local function FWLXCL_UI_Top_Bar()
-    local Buttons = {W=(FWLXCL_Window.W/2)-12,H=30}
-    -- Load config
-    if imgui.Button("Settings",Buttons.W,Buttons.H) then
-
+    -- [[ HEADER; Column width slider ]]
+    imgui.Columns(2,nil,false)
+    imgui.SetColumnWidth(0,30) imgui.SetColumnWidth(1,(FWLXCL_Window.W-60))
+    if imgui.Button("E",20,20) then end
+    FWLXCL_ItemTooltip("[Inop] Edit this page.")
+    imgui.NextColumn()
+    if FWLXCL_MainArea.Mode == "IndexPage" then
+        if imgui.Button((#FWLXCL_Checklist_Pages-1).." CHECKLISTS FOUND:",(FWLXCL_Window.W-80),20) then end
+        FWLXCL_ItemTooltip("This does nothing.")
     end
-    FWLXCL_ItemTooltip("Open the settings menu.")
-    imgui.SameLine()
-    -- Edit
-    if imgui.Button("Edit",Buttons.W,Buttons.H) then
-
+    if FWLXCL_MainArea.Mode == "ClistPage" then
+        imgui.PushItemWidth((FWLXCL_Window.W-80))
+        local changed, newVal = imgui.SliderFloat("##col_ratio",FWLXCL_GetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2),0.2,0.9,"%.2f")
+        if changed then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"ClistPage","ColumnRatio",2,newVal) end
+        imgui.PopItemWidth()
+        FWLXCL_ItemTooltip("Set the fraction of the window width taken up by the left column.")
     end
-    FWLXCL_ItemTooltip("Edit the current checklist.")
+    imgui.NextColumn()
+    imgui.Columns()
 end
 --[[ Bottom Button Bar ]]
 local function FWLXCL_UI_Bottom_Bar()
@@ -341,7 +377,7 @@ local function FWLXCL_UI_Bottom_Bar()
     imgui.SameLine()
     -- Next page
     if imgui.Button(ButtonText.R,Buttons.W,Buttons.H) then
-        if FWLXCL_MainArea.ClistNum < #FWLXCL_Checklist_Pages then FWLXCL_MainArea.ClistNum = FWLXCL_MainArea.ClistNum + 1 end
+        if FWLXCL_MainArea.ClistNum < #FWLXCL_Checklist_Pages then FWLXCL_MainArea.ClistNum = FWLXCL_MainArea.ClistNum + 1 FWLXCL_Reset_Checkables(FWLXCL_MainArea.ClistNum) end
     end
     FWLXCL_ItemTooltip(ButtonText.R_TT)
 end
@@ -420,19 +456,17 @@ function FWLXCL_Window_Build(FWLXCL_Window_ID,xpos,ypos)
     imgui.PushStyleColor(imgui.constant.Col.CheckMark,FWLXCL_ImguiColors.Text)
     imgui.PushTextWrapPos(FWLXCL_Window.W-30)
     --[[ Window Division ]]
-    local FWLXCL_WinAreas = {Top=50, Bottom=35}
-    --[[ TOP BAR ]]
-    imgui.SetCursorPosY(10) -- Set cursor position to set top of first child window
-    --imgui.BeginChild("##TopBar",(FWLXCL_Window.W-20),FWLXCL_WinAreas.Top) -- Begin child window
-    --FWLXCL_UI_Top_Bar()
-    --imgui.EndChild() -- End of TOP BAR
-
-    --imgui.SetCursorPosY(FWLXCL_WinAreas.Top+10) -- Set cursor position to set top of second child window
-    --imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Top - FWLXCL_WinAreas.Bottom - 30))
-
+    local FWLXCL_WinAreas = {Top=35, Bottom=35}
     if #FWLXCL_Checklist_Pages > 0 then
+        --[[ TOP BAR ]]
+        imgui.SetCursorPosY(10) -- Set cursor position to set top of first child window
+        imgui.BeginChild("##TopBar",(FWLXCL_Window.W-20),FWLXCL_WinAreas.Top) -- Begin child window
+        FWLXCL_UI_Top_Bar()
+        imgui.EndChild() -- End of TOP BAR
+        imgui.SetCursorPosY(FWLXCL_WinAreas.Top+10) -- Set cursor position to set top of second child window
         --[[ MAIN AREA ]]
-        imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Bottom - 30))
+        imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Top - FWLXCL_WinAreas.Bottom - 30))
+        --imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Bottom - 30))
         if FWLXCL_MainArea.Mode == "" then FWLXCL_MainArea.Mode = "IndexPage" end
         if FWLXCL_MainArea.Mode == "IndexPage" then FWLXCL_UI_IndexPage() end
         if FWLXCL_MainArea.Mode == "ClistPage" then FWLXCL_UI_ClistPage() end

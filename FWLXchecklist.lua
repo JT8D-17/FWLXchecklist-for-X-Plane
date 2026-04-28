@@ -64,3 +64,4 @@ MACROS AND COMMANDS
 
 ]]
 create_command(FWLXCL_UtilityName.."/Window/Toggle", "Toggle Window", "FWLXCL_Window_Toggle()", "", "")
+create_command(FWLXCL_UtilityName.."/Item/Check", "Manually check the current item", "FWLXCL_Manual_Check()", "", "")
