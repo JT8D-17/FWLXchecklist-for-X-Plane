@@ -17,9 +17,10 @@ local FWLXCL_Menu_Items = {
     "Check Current Item",       -- Item 2
     "[Separator]",              -- Item 3
     "Auto-Check Items",         -- Item 4
-    "Verbose Output",           -- Item 5
-    "Reset Window Size & Pos.", -- Item 6
+    "No Tooltips in VR",        -- Item 5
+    "Verbose Output",           -- Item 6
     "[Separator]",              -- Item 7
+    "Reset Window Size & Pos.", -- Item 8
 }
 local FWLXCL_Menu_Indices = {}
 for i=1,#FWLXCL_Menu_Items do FWLXCL_Menu_Indices[i] = 0 end -- Populate menu indices array
@@ -50,11 +51,16 @@ local function FWLXCL_Menu_Callback(itemref)
         FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
     end
     if itemref == FWLXCL_Menu_Items[5] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,0) end
         FWLXCL_Menu_Watchdog(5)
         FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
     end
     if itemref == FWLXCL_Menu_Items[6] then
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+        FWLXCL_Menu_Watchdog(6)
+        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+    end
+    if itemref == FWLXCL_Menu_Items[8] then
         if FWLXCL_Window_ID ~= nil then
             float_wnd_set_geometry(FWLXCL_Window_ID,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
         end
@@ -84,6 +90,7 @@ function FWLXCL_Menu_Init()
         FWLXCL_Menu_Watchdog(1)        -- Watchdog for menu item 1
         FWLXCL_Menu_Watchdog(4)        -- Watchdog for menu item 4
         FWLXCL_Menu_Watchdog(5)        -- Watchdog for menu item 5
+        FWLXCL_Menu_Watchdog(6)        -- Watchdog for menu item 6
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then print("FWLXchecklist menu built!") end
     end
 end
@@ -119,10 +126,13 @@ function FWLXCL_Menu_Watchdog(index)
     if index == 1 then
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Open",2) == 0 then FWLXCL_Menu_ChangeItemPrefix(index,"Open") else FWLXCL_Menu_ChangeItemPrefix(index,"Close") end
     end
-    if index == 3 then
+    if index == 4 then
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
     end
-    if index == 4 then
+    if index == 5 then
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
+    end
+    if index == 6 then
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
     end
 end
@@ -146,27 +156,20 @@ function FWLXCL_GetColor(colorcode)
 end
 --[[ Displays a tooltip ]]
 function FWLXCL_ItemTooltip(string)
-    if imgui.IsItemActive() or imgui.IsItemHovered() then
-        imgui.BeginTooltip()
-        imgui.PushTextWrapPos(imgui.GetFontSize() * 30)
-        imgui.TextUnformatted(string)
-        imgui.PopTextWrapPos()
-        imgui.EndTooltip()
+    if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then
+        if imgui.IsItemActive() or imgui.IsItemHovered() then
+            imgui.BeginTooltip()
+            imgui.PushTextWrapPos(imgui.GetFontSize() * 30)
+            imgui.TextUnformatted(string)
+            imgui.PopTextWrapPos()
+            imgui.EndTooltip()
+        end
     end
 end
 --[[ Manually checks an item, used for the key command ]]
 function FWLXCL_Manual_Check()
     if FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][FWLXCL_MainArea.CursorPos][1][2] > -1 then
         FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][FWLXCL_MainArea.CursorPos][1][2] = 1
-    end
-end
---[[ Generates checkboxes for checkable items ]]
-local function FWLXCL_ItemCheckmark(index_list,index_item)
-    local checked = false
-    if FWLXCL_Checklist_Pages[index_list][index_item][1][2] == 1 then checked = true else checked = false end
-    local changed, newVal = imgui.Checkbox("##"..index_item,checked)
-    if changed then
-        if newVal == true then FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 1 else FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 0 end
     end
 end
 
@@ -277,7 +280,9 @@ local function FWLXCL_UI_ClistPage()
                             FWLXCL_MainArea.CursorPosOld = FWLXCL_MainArea.CursorPos -- Update the old cursor position
                         end
                         if FWLXCL_MainArea.CursorPos == FWLXCL_MainArea.CursorPosOld and #FWLXCL_Dataref_Container == #FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][4] then
-                            if FWLXCL_Evaluate_Datarefs(FWLXCL_Dataref_Container) and FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] ~= 1 then FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] = 1 end -- Evaluate the datarefs of the checklist item and if the result is true, check the item
+                            if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 1 then -- Only operate if auto-checking is on
+                                if FWLXCL_Evaluate_Datarefs(FWLXCL_Dataref_Container) and FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] ~= 1 then FWLXCL_Checklist_Pages[FWLXCL_MainArea.ClistNum][i][1][2] = 1 end -- Evaluate the datarefs of the checklist item and if the result is true, check the item
+                            end
                         end
                     end
                     -- Draw a button to check this item or display its status
