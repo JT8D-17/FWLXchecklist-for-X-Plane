@@ -41,8 +41,9 @@ function FWLXCL_Main_1sec()
         FWLXCL_Menu_Init() -- Initialize the menu; see FWLXchecklist_UI_Lib.lua
         local file_list = FWLXCL_GetFileList(AIRCRAFT_PATH,"clist") -- Check if there is a clist file in the aircraft folder
         if #file_list > 0 then -- If yes, parse the first file in the list
-            logMsg("FWLXCL:Found checklist "..file_list[1]..", starting parse")
-            FWLXCL_ChecklistParse(file_list[1]) -- See FWLXchecklist_Core_Lib.lua
+            FWLXCL_ChecklistFile = file_list[1]
+            logMsg("FWLXCL: Found checklist "..FWLXCL_ChecklistFile..", starting parse")
+            FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
             if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Open",2) == 1 then FWLXCL_Window_Open() end -- If the window open flag was true, open the window
         end
         FWLXCL_Initialized = true

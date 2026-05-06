@@ -180,15 +180,14 @@ local function FWLXCL_Checkable_Button(index_list,index_item,mode,tooltip)
         imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,FWLXCL_ImguiColors.Active)
         imgui.PushStyleColor(imgui.constant.Col.ButtonActive,FWLXCL_ImguiColors.Active)
         if imgui.Button(mode.."##"..index_item,20,20) then FWLXCL_Checklist_Pages[index_list][index_item][1][2] = 1 end
-        imgui.PopStyleColor()
     end
     if FWLXCL_Checklist_Pages[index_list][index_item][1][2] == 1 then
         imgui.PushStyleColor(imgui.constant.Col.Button,0x00FFAE00)
         imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,0x00FFAE00)
         imgui.PushStyleColor(imgui.constant.Col.ButtonActive,0x00FFAE00)
         if imgui.Button("OK##"..index_item,20,20) then end
-        imgui.PopStyleColor()
     end
+    imgui.PopStyleColor()
     FWLXCL_ItemTooltip(tooltip)
 end
 --[[ Parses Strings that contain colored text, e.g. "\red\Red text, then \green\ green Text"]]
@@ -337,8 +336,12 @@ local function FWLXCL_UI_Top_Bar()
     FWLXCL_ItemTooltip("[Inop] Edit this page.")
     imgui.NextColumn()
     if FWLXCL_MainArea.Mode == "IndexPage" then
-        if imgui.Button((#FWLXCL_Checklist_Pages-1).." CHECKLISTS FOUND:",(FWLXCL_Window.W-80),20) then end
-        FWLXCL_ItemTooltip("This does nothing.")
+        if imgui.Button("RELOAD "..FWLXCL_ChecklistFile.." ("..(#FWLXCL_Checklist_Pages-1).." CHECKLISTS)",(FWLXCL_Window.W-80),20) then
+        FWLXCL_Checklist_Colors = {}
+        FWLXCL_Checklist_Pages = {}
+        FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
+        end
+        FWLXCL_ItemTooltip("Click to reload "..FWLXCL_ChecklistFile)
     end
     if FWLXCL_MainArea.Mode == "ClistPage" then
         imgui.PushItemWidth((FWLXCL_Window.W-80))
@@ -466,20 +469,24 @@ function FWLXCL_Window_Build(FWLXCL_Window_ID,xpos,ypos)
         --[[ TOP BAR ]]
         imgui.SetCursorPosY(10) -- Set cursor position to set top of first child window
         imgui.BeginChild("##TopBar",(FWLXCL_Window.W-20),FWLXCL_WinAreas.Top) -- Begin child window
-        FWLXCL_UI_Top_Bar()
+            FWLXCL_UI_Top_Bar()
         imgui.EndChild() -- End of TOP BAR
         imgui.SetCursorPosY(FWLXCL_WinAreas.Top+10) -- Set cursor position to set top of second child window
         --[[ MAIN AREA ]]
         imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Top - FWLXCL_WinAreas.Bottom - 30))
-        --imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Bottom - 30))
-        if FWLXCL_MainArea.Mode == "" then FWLXCL_MainArea.Mode = "IndexPage" end
-        if FWLXCL_MainArea.Mode == "IndexPage" then FWLXCL_UI_IndexPage() end
-        if FWLXCL_MainArea.Mode == "ClistPage" then FWLXCL_UI_ClistPage() end
+            --imgui.BeginChild("##MainArea",(FWLXCL_Window.W-20),(FWLXCL_Window.H - FWLXCL_WinAreas.Bottom - 30))
+            if FWLXCL_MainArea.Mode == "" then FWLXCL_MainArea.Mode = "IndexPage" end
+            if FWLXCL_MainArea.Mode == "IndexPage" then FWLXCL_UI_IndexPage() end
+            if FWLXCL_MainArea.Mode == "ClistPage" then FWLXCL_UI_ClistPage() end
         imgui.EndChild()
         --[[ BOTTOM BAR ]]
         imgui.SetCursorPosY((FWLXCL_Window.H - FWLXCL_WinAreas.Bottom -10)) -- Set cursor position to set top of second child window
         imgui.BeginChild("##NavBar",(FWLXCL_Window.W-20),FWLXCL_WinAreas.Bottom)
-        FWLXCL_UI_Bottom_Bar()
+            imgui.PushStyleColor(imgui.constant.Col.Button,FWLXCL_ImguiColors.Passive) -- Push button color because auto-checking items tend to overwrite them
+            imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,FWLXCL_ImguiColors.Active)
+            imgui.PushStyleColor(imgui.constant.Col.ButtonActive,FWLXCL_ImguiColors.Active)
+            FWLXCL_UI_Bottom_Bar()
+            imgui.PopStyleColor()
         imgui.EndChild()
     else
         local button_h = 70

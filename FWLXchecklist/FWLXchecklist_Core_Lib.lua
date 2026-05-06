@@ -11,6 +11,7 @@ VARIABLES
 ]]
 FWLXCL_UtilityName = "FWLXchecklist"   -- Name of the script
 FWLXCL_ConfigFile = MODULES_DIRECTORY.."FWLXchecklist/z_Config.cfg" -- Path to config file
+FWLXCL_ChecklistFile = ""
 -- Configuration variables for FWLXchecklist
 FWLXCL_ConfigVars = {
     {"ClistPage",
@@ -314,7 +315,7 @@ function FWLXCL_ChecklistParse(inputfile)
                 end
             end
             -- START ITEM LINES: Pick up checklist items, i.e. sw_item* (incl. void and _c, etc.), sw_show, sw_continue
-            if string.match(line,"^sw_item") or string.match(line,"^sw_show") or string.match(line,"^sw_continue") then
+            if FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages] ~= nil and string.match(line,"^sw_item") or string.match(line,"^sw_show") or string.match(line,"^sw_continue") then
                 local temptable = {{"",-1},"",""} -- Directive, left side, right side, after that all datarefs in a separate table
                 -- 1) LINE DIRECTIVE :
                 temptable[1][1] = string.sub(line,1,string.find(line,":")-1) -- Line element 1: sw_ directive until the first ":"

@@ -21,30 +21,53 @@ local FWLXCL_DR_Paused = dataref_table("sim/time/paused")
 FUNCTIONS
 
 ]]
---[[ Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWl functions are partially broken. ]]
-local function FWLXCL_Dataref_Accessor(handle,index)
-   local output
-   if handle ~= nil then
-      local dreftype = XPLMGetDataRefTypes(handle)
-      if dreftype == 1 then output = FWLXCL_XPLM.XPLMGetDatai(handle) end -- Case: Integer
-      if dreftype == 2 then output = FWLXCL_XPLM.XPLMGetDataf(handle) end -- Case: Float
-      if dreftype == 4 then output = FWLXCL_XPLM.XPLMGetDatad(handle) end -- Case: Double
-      if dreftype == 7 then output = FWLXCL_XPLM.XPLMGetDataf(handle) end -- Case: Unspecified numerical
-      if dreftype == 8 then
-         local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-         FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
-         output = value[0]
-      end
-      if dreftype == 16 then
-         local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
-         FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
-         output = value[0]
-      end -- Case: Integer array
-   else
-      print("No dataref handle provided!")
+--[[ Converts an integer to a bit field. Credit: https://stackoverflow.com/a/9080080 (little endian / most significant first version) ]]
+local function FWLXCL_Int_to_Bitfield(in_int)
+   local t = {} -- will contain the bits
+   for b = 6,1,-1 do
+      t[b] = math.fmod(in_int, 2)
+      in_int = math.floor((in_int - t[b]) / 2)
    end
-   --print(tonumber(output))
-   return output
+   return t
+end
+--[[ Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWL functions are partially broken. ]]
+local function FWLXCL_Dataref_Accessor(handle,index)
+   if handle ~= nil then
+      local bit_field = FWLXCL_Int_to_Bitfield(XPLMGetDataRefTypes(handle)) -- Converts the dataref type integer into a bit field
+      if bit_field ~= nil then -- Only proceed if the dataref returned a bit field.
+         --print(table.concat(bit_field,";"))
+         for i=1,#bit_field do -- Iterate through the bit field
+            if bit_field[i] == 1 then -- Stop at first significant bit
+               -- Skipped: Data type datarefs (32 = 1st significant bit); not used in xchecklists
+               if i == 2 then -- Integer array (16 = 2nd significant bit)
+                  local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
+                  FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+                  return value[0] -- Return first value from array
+               end
+               if i == 3 then -- Float array (8 = 3rd significant bit)
+                  local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
+                  FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+                  return value[0] -- Return first value from array
+               end
+               if i == 4 then -- Double (4 = 4th significant bit)
+                  return FWLXCL_XPLM.XPLMGetDatad(handle)
+               end
+               if i == 5 then -- Float (2 = 5th significant bit)
+                  return FWLXCL_XPLM.XPLMGetDataf(handle)
+               end
+               if i == 6 then -- Integer (1 = 6th significant bit)
+                  return FWLXCL_XPLM.XPLMGetDatai(handle)
+               end
+            end
+            if i == 6 and bit_field[i] == 0 then -- Handle unknown dataref types
+               print("FWLXCL: Unknown dataref type detected, returning zero.")
+               return 0
+            end
+         end
+      end
+   else
+      print("FWLXCL: No dataref handle provided!")
+   end
 end
 
 --[[ Extracts a dataref string from curly brackets ]]
