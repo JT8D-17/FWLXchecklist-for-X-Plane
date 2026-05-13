@@ -9,7 +9,6 @@ Licensed under the EUPL v1.2: https://eupl.eu/
 VARIABLES
 
 ]]
-local Time_Last = os.clock()
 --[[
 
 DATAREFS
@@ -21,49 +20,35 @@ local FWLXCL_DR_Paused = dataref_table("sim/time/paused")
 FUNCTIONS
 
 ]]
---[[ Converts an integer to a bit field. Credit: https://stackoverflow.com/a/9080080 (little endian / most significant first version) ]]
-local function FWLXCL_Int_to_Bitfield(in_int)
-   local t = {} -- will contain the bits
-   for b = 6,1,-1 do
-      t[b] = math.fmod(in_int, 2)
-      in_int = math.floor((in_int - t[b]) / 2)
-   end
-   return t
-end
 --[[ Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWL functions are partially broken. ]]
 local function FWLXCL_Dataref_Accessor(handle,index)
    if handle ~= nil then
-      local bit_field = FWLXCL_Int_to_Bitfield(XPLMGetDataRefTypes(handle)) -- Converts the dataref type integer into a bit field
-      if bit_field ~= nil then -- Only proceed if the dataref returned a bit field.
-         --print(table.concat(bit_field,";"))
-         for i=1,#bit_field do -- Iterate through the bit field
-            if bit_field[i] == 1 then -- Stop at first significant bit
-               -- Skipped: Data type datarefs (32 = 1st significant bit); not used in xchecklists
-               if i == 2 then -- Integer array (16 = 2nd significant bit)
-                  local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
-                  FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
-                  return value[0] -- Return first value from array
-               end
-               if i == 3 then -- Float array (8 = 3rd significant bit)
-                  local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-                  FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
-                  return value[0] -- Return first value from array
-               end
-               if i == 4 then -- Double (4 = 4th significant bit)
-                  return FWLXCL_XPLM.XPLMGetDatad(handle)
-               end
-               if i == 5 then -- Float (2 = 5th significant bit)
-                  return FWLXCL_XPLM.XPLMGetDataf(handle)
-               end
-               if i == 6 then -- Integer (1 = 6th significant bit)
-                  return FWLXCL_XPLM.XPLMGetDatai(handle)
-               end
-            end
-            if i == 6 and bit_field[i] == 0 then -- Handle unknown dataref types
-               print("FWLXCL: Unknown dataref type detected, returning zero.")
-               return 0
-            end
+      local dref_type = XPLMGetDataRefTypes(handle) -- Converts the dataref type integer into a bit field
+      if dref_type ~= nil and dref_type > 0 then -- Only proceed if the dataref returned a bit field.
+         if dref_type >= 32  then -- Dataref author wanted this to be a data field (== 32) or is an idiot (>32)
+            print("FWLXCL: Dataref types >= 32 are not supported.")
+         elseif dref_type >= 24 and dref_type < 32 then -- Dataref is binned primarily as type floar array
+            local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
+            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            return value[0] -- Return first value from array
+         elseif dref_type >= 16 and dref_type < 24 then -- Dataref is primarily of type integer array
+            local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
+            FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            return value[0] -- Return first value from array
+         elseif dref_type >= 8 and dref_type < 16 then -- Dataref is primarily of type float array
+            local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
+            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            return value[0] -- Return first value from array
+         elseif dref_type >= 4 and dref_type < 8 then -- Dataref is primarily of type double
+            return FWLXCL_XPLM.XPLMGetDatad(handle)
+         elseif dref_type >= 2 and dref_type < 4 then -- Dataref is primarily of type float
+            return FWLXCL_XPLM.XPLMGetDataf(handle)
+         elseif dref_type == 1 then -- Dataref is of type integer
+            return FWLXCL_XPLM.XPLMGetDatai(handle)
          end
+      else
+         print("FWLXCL: Unknown dataref type detected, returning zero.")
+         return 0
       end
    else
       print("FWLXCL: No dataref handle provided!")
@@ -264,6 +249,7 @@ local function FWLXCL_Evaluate_Dref_Condition(container,item_index,value_now,val
       elseif prefix == "==" or prefix == ":" or prefix == "" then
          result = (value_now == FWLXCL_Parse_Value(value_string))
       end
+
       return result
    end
 end
@@ -273,7 +259,7 @@ function FWLXCL_Initialize_Dataref_Container(clist_index,clist_item,dref_contain
       if FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "&&" or FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "||" then -- Case: Item is a boolean operator
             dref_container[#dref_container+1] = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] -- Append the dataref table with the boolean operator
       else -- Case: Item is a dataref or something else
-         dref_container[#dref_container+1] = {} -- Structure: String, handle, index, old value, evaluation string
+         dref_container[#dref_container+1] = {} -- {1: String,2: Handle,3: Index,4: Old value,5: Evaluation string}
          local dref_string,dref_eval = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i]:match("^(.-):(.*)$") -- Split the dataref string at the first ":"
          local dataref,dataref_index = string.match(dref_string,"(.-)%[(%d+)%]$") -- Check if dataref has an index, returns nil for index if none
          dref_container[#dref_container][1] = dref_string
@@ -290,7 +276,7 @@ function FWLXCL_Initialize_Dataref_Container(clist_index,clist_item,dref_contain
          end
          -- Only do the following if a dataref handle was found
          if dref_container[#dref_container][2] ~= "" and dref_container[#dref_container][3] ~= "" then
-            dref_container[#dref_container][4] = FWLXCL_Dataref_Accessor(dref_container[#dref_container][2],dref_container[#dref_container][3])
+            dref_container[#dref_container][4] = FWLXCL_Dataref_Accessor(dref_container[#dref_container][2],dref_container[#dref_container][3]) -- Get values for "value old" table
          else
             dref_container[#dref_container][4] = ""
          end
@@ -300,8 +286,7 @@ function FWLXCL_Initialize_Dataref_Container(clist_index,clist_item,dref_contain
 end
 --[[ Evaluates datarefs in a container ]]
 function FWLXCL_Evaluate_Datarefs(dref_container)
-   if os.clock() >= (Time_Last + 0.5) and FWLXCL_DR_Paused[0] == 0 then -- Run this in a 1 second interval to not overwhelm FWL
-      Time_Last = os.clock() -- Update the old time value
+   if FWLXCL_DR_Paused[0] == 0 then -- Only run this when not paused
       local final_result = false -- Initialize result
       -- Evaluate individual datarefs in the container
       for i=1,#dref_container do -- Loop through each item in the input table
@@ -311,7 +296,7 @@ function FWLXCL_Evaluate_Datarefs(dref_container)
                --print(dref_container[i][1]..", handle: "..tostring(dref_container[i][2])..", index: "..dref_container[i][3])
                local dref_value = FWLXCL_Dataref_Accessor(dref_container[i][2],dref_container[i][3]) -- Get the dataref's current value
                --print(dref_container[i][1]..", now:"..dref_value..", eval: "..dref_container[i][5])
-               dref_container[i][6] = FWLXCL_Evaluate_Dref_Condition(dref_container,i,dref_value,dref_container[i][4],dref_container[i][5]) -- Evaluate the dataref (container, item index, current value, old value, evaluation) and append table with result
+               dref_container[i][6] = FWLXCL_Evaluate_Dref_Condition(dref_container,i,dref_value,dref_container[i][4],dref_container[i][5]) -- Evaluate the dataref {1: String,2: Handle,3: Index,4: Old value,5: Evaluation string} and append table with result
                --print(dref_container[i][1]..", new: "..dref_value..", old: "..dref_container[i][4]..", eval result: "..tostring(dref_container[i][6]))
                dref_container[i][4] = dref_value -- Write current value to old value item
             else
@@ -321,7 +306,7 @@ function FWLXCL_Evaluate_Datarefs(dref_container)
       end
       -- Evaluate a dataref chain connected by boolean operators
       if #dref_container[1] >= 6 then final_result = dref_container[1][6] end -- Assign the result of the first dataref evaluation as the final result
-      for i=1,#dref_container do -- Loop through dataref container
+      for i=1,#dref_container do -- Loop through the entire dataref container
          if type(dref_container[i]) == "string" and #dref_container[i-1] >= 6 and #dref_container[i+1] >= 6 then -- Check if the current item is a boolean operator and if the datarefs
             if dref_container[i] == "&&" then final_result = final_result and dref_container[i+1][6] -- AND ("&&"): Both must be true
             elseif dref_container[i] == "||" then final_result = final_result or dref_container[i+1][6] end -- OR ("||"): At least one must be true

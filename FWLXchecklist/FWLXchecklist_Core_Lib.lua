@@ -287,126 +287,124 @@ function FWLXCL_GetFileList(inputdir,filter)
     end
     return out_table
 end
+--[[ Splits a dataref string ]]
+local function FWLXCL_Split_DrefString(in_string)
+   local string_trimmed = (string.gsub(in_string, "^%s*(.-)%s*$", "%1")) -- Trim leading and trailing whitespace from input line
+   -- Split input line rest at the "&&" or "||" operators
+   local parts = {} -- Stores each condition part
+   local operators = {} -- Stores operators between parts
+   while true do -- Loop through line rest
+      -- Find positions of && and || operators
+      local andPos = string.find(string_trimmed, "&&")
+      local orPos = string.find(string_trimmed, "||")
+      local splitPos, operator = nil, nil
+      -- Determine which operator comes first in the loop (if both exist)
+      if andPos and orPos then
+         splitPos = andPos < orPos and andPos or orPos
+         operator = andPos < orPos and "&&" or "||"
+      elseif andPos then
+         splitPos, operator = andPos, "&&"
+      elseif orPos then
+         splitPos, operator = orPos, "||"
+      else
+         break -- No more operators found, exit loop
+      end
+      table.insert(parts, string.sub(string_trimmed, 1, splitPos - 1)) -- Store part before operator
+      table.insert(operators, operator) -- Store the operator itself
+      string_trimmed = string.sub(string_trimmed, splitPos + #operator) -- Continue with remaining text after operator
+   end
+   table.insert(parts, string_trimmed) -- Add final part (after last operator)
+   -- Parse each part into a {dataref, value} table
+   local out_table = {}
+   for i, part in ipairs(parts) do
+      part = string.gsub(part, "^%(", "")  -- Remove opening (, if present
+      part = string.gsub(part, "%)$", "")  -- Remove closing ), if present
+      table.insert(out_table,tostring(part))
+      -- Add operator after each part (except the last one)
+      if i <= #operators then
+         table.insert(out_table, operators[i])
+      end
+   end
+   --logMsg(FWLXCL_TableMergeAndPrint(out_table))
+   return out_table
+end
 --[[ Parses a clist.txt file ]]
 function FWLXCL_ChecklistParse(inputfile)
-    local file = io.open(AIRCRAFT_PATH..inputfile,"r")
-    if file then -- File exists
-        local i = 0
-        for line in file:lines() do
-        if string.match(line,"^[^#]") then -- Line must not be a comment
-            line = line:gsub("[\r\n]","") -- Remove carriage returns and new lines
-            -- Pick up color definitions
-            if string.match(line,"^sw_define_colour:") then
-                local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
-                FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors+1] = {tostring(splitline[2]),1.0,1.0,1.0} -- Add new color definition table with a sub-table for the RGBA values
-                local splitcolorvals = FWLXCL_SplitString(splitline[3],"([^,]+)") -- Split the color values
-                for j=1,#splitcolorvals do -- Add
-                    FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = string.gsub(splitcolorvals[j],"%s+","")
-                    FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = tonumber(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1])
-                end
-                --logMsg(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors]))
-            end
-            -- Pick up a start of a checklist page or section
-            if string.match(line,"^sw_checklist:") then
-                local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
-                if #splitline == 3 then -- Three items means a new section
-                    FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages+1] = {{tostring(splitline[3]),tostring(splitline[2])}} -- Add a new section to the checklist table with the very first item being the name
-                    --logMsg(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][1])
-                end
-            end
-            -- START ITEM LINES: Pick up checklist items, i.e. sw_item* (incl. void and _c, etc.), sw_show, sw_continue
-            if FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages] ~= nil and string.match(line,"^sw_item") or string.match(line,"^sw_show") or string.match(line,"^sw_continue") then
-                local temptable = {{"",-1},"",""} -- Directive, left side, right side, after that all datarefs in a separate table
-                -- 1) LINE DIRECTIVE :
-                temptable[1][1] = string.sub(line,1,string.find(line,":")-1) -- Line element 1: sw_ directive until the first ":"
-                if temptable[1][1] == "sw_item" or temptable[1][1] == "sw_item_c" then temptable[1][2] = 0 end -- Change variable for the item state if it's a checkable item'
-                local line_rest1 = string.sub(line,string.find(line,":")+1) -- Remainder of the original line
-                -- 2 & 3) ITEM (LEFT SIDE) | CHECK (RIGHT SIDE)
-                if string.find(line_rest1,"|") ~= nil then -- Only proceed if there is a line rest
-                    temptable[2] = string.sub(line_rest1,1,string.find(line_rest1,"|")-1) -- Line element 2: Between the first ":" and the "|"
-                    local line_rest2 = string.sub(line_rest1,string.find(line_rest1,"|")+1) -- Extract string after the "|"
-                    if string.find(line_rest2,":") ~= nil then -- Only proceed if there is a line rest
-                    temptable[3] = string.sub(line_rest2,1,string.find(line_rest2,":")-1) -- Line element 3: Between the "|" and the next ":"
-                    local line_rest3 = string.sub(line_rest2,string.find(line_rest2,":")+1) -- Extract string after the ":"
-                    -- 4) DATAREFS AND OPERATORS
-                    if line_rest3 ~= "" then -- Handle the dataref part of the lines
-                        line_rest3 = (string.gsub(line_rest3, "^%s*(.-)%s*$", "%1")) -- Trim leading and trailing whitespace from input line
-                        -- Split input line rest at the "&&" or "||" operators
-                        local parts = {} -- Stores each condition part
-                        local operators = {} -- Stores operators between parts
-                        local current = line_rest3 -- Working copy of line rest
-                        while true do -- Loop through line rest
-                            -- Find positions of && and || operators
-                            local andPos = string.find(current, "&&")
-                            local orPos = string.find(current, "||")
-                            local splitPos, operator = nil, nil
-                            -- Determine which operator comes first in the loop (if both exist)
-                            if andPos and orPos then
-                                splitPos = andPos < orPos and andPos or orPos
-                                operator = andPos < orPos and "&&" or "||"
-                            elseif andPos then
-                                splitPos, operator = andPos, "&&"
-                            elseif orPos then
-                                splitPos, operator = orPos, "||"
-                            else
-                                break -- No more operators found, exit loop
-                            end
-                            table.insert(parts, string.sub(current, 1, splitPos - 1)) -- Store part before operator
-                            table.insert(operators, operator) -- Store the operator itself
-                            current = string.sub(current, splitPos + #operator) -- Continue with remaining text after operator
+   local file = io.open(AIRCRAFT_PATH..inputfile,"r")
+   if file then -- File exists
+      local i = 0
+      for line in file:lines() do
+      if string.match(line,"^[^#]") then -- Line must not be a comment
+         line = line:gsub("[\r\n]","") -- Remove carriage returns and new lines
+         -- Pick up color definitions
+         if string.match(line,"^sw_define_colour:") then
+               local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
+               FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors+1] = {tostring(splitline[2]),1.0,1.0,1.0} -- Add new color definition table with a sub-table for the RGBA values
+               local splitcolorvals = FWLXCL_SplitString(splitline[3],"([^,]+)") -- Split the color values
+               for j=1,#splitcolorvals do -- Add
+                  FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = string.gsub(splitcolorvals[j],"%s+","")
+                  FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = tonumber(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1])
+               end
+               --logMsg(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors]))
+         end
+         -- Pick up a start of a checklist page or section
+         if string.match(line,"^sw_checklist:") then
+               local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
+               if #splitline == 3 then -- Three items means a new section
+                  FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages+1] = {{tostring(splitline[3]),tostring(splitline[2])}} -- Add a new section to the checklist table with the very first item being the name
+                  --logMsg(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][1])
+               end
+         end
+         -- START ITEM LINES: Pick up checklist items, i.e. sw_item* (incl. void and _c, etc.), sw_show, sw_continue
+         if FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages] ~= nil and string.match(line,"^sw_item") or string.match(line,"^sw_show") or string.match(line,"^sw_continue") then
+               local temptable = {{"",-1},"",""} -- Directive, left side, right side, after that all datarefs in a separate table
+               -- 1) LINE DIRECTIVE :
+               temptable[1][1] = string.sub(line,1,string.find(line,":")-1) -- Line element 1: sw_ directive until the first ":"
+               if temptable[1][1] == "sw_item" or temptable[1][1] == "sw_item_c" then temptable[1][2] = 0 end -- Change variable for the item state if it's a checkable item'
+               local line_rest1 = string.sub(line,string.find(line,":")+1) -- Remainder of the original line
+               -- 2 & 3) ITEM (LEFT SIDE) | CHECK (RIGHT SIDE)
+               if string.find(line_rest1,"|") ~= nil then -- Only proceed if there is a line rest
+                  temptable[2] = string.sub(line_rest1,1,string.find(line_rest1,"|")-1) -- Line element 2: Between the first ":" and the "|"
+                  local line_rest2 = string.sub(line_rest1,string.find(line_rest1,"|")+1) -- Extract string after the "|"
+                  if string.find(line_rest2,":") ~= nil then -- Only proceed if there is a line rest
+                     temptable[3] = string.sub(line_rest2,1,string.find(line_rest2,":")-1) -- Line element 3: Between the "|" and the next ":"
+                     local line_rest3 = string.sub(line_rest2,string.find(line_rest2,":")+1) -- Extract string after the ":"
+                     -- 4) DATAREFS AND OPERATORS
+                     if line_rest3 ~= "" then -- Handle the dataref part of the lines
+                        table.insert(temptable,FWLXCL_Split_DrefString(line_rest3))
+                     end
+                  else
+                     if line_rest2 ~= "" then temptable[3] = line_rest2 end -- Any remainders that are not empty strings are added as the second element
+                  end
+               elseif line_rest1 ~= "" then
+                  if temptable[1][1] == "sw_continue" then
+                     if string.find(line_rest1,":") ~= nil then -- Only proceed if there is a line rest
+                        temptable[2] = string.sub(line_rest1,1,string.find(line_rest1,":")-1) -- Line element 2: Between the first ":" and the next ":"
+                        local dref_string = string.sub(line_rest1,string.find(line_rest1,":")+1) -- Extract string after the ":"
+                        if dref_string ~= "" then -- Handle the dataref part of the line
+                           table.insert(temptable,FWLXCL_Split_DrefString(dref_string))
                         end
-                        table.insert(parts, current) -- Add final part (after last operator)
-                        -- Parse each part into a {dataref, value} table
-                        local temptable2 = {}
-                        for i, part in ipairs(parts) do
-                            part = string.gsub(part, "^%(", "")  -- Remove opening (, if present
-                            part = string.gsub(part, "%)$", "")  -- Remove closing ), if present
-                            --[[
-                            -- Find position of last ":" (separator between dataref and value)
-                            local colonPos = nil
-                            for j = 1, #part do
-                                if string.sub(part, j, j) == ":" then colonPos = j end
-                            end
-                            -- Extract the dataref and value from the part
-                            if colonPos then
-                                local dataref = string.sub(part, 1, colonPos - 1)
-                                local valuePart = string.sub(part, colonPos + 1)
-                                table.insert(temptable2,{tostring(dataref),tostring(valuePart)}) -- Create nested table {path, value}
-                            else
-                                table.insert(temptable2,{tostring(part),""}) -- No ":" found, store whole part as path with nil value
-                            end
-                            ]]
-                            table.insert(temptable2,tostring(part))
-                            -- Add operator after each part (except the last one)
-                            if i <= #operators then
-                                table.insert(temptable2, operators[i])
-                            end
-                        end
-                        --logMsg(FWLXCL_TableMergeAndPrint(temptable2))
-                        table.insert(temptable,temptable2)
-                    end
-                    else
-                    if line_rest2 ~= "" then temptable[3] = line_rest2 end -- Any remainders that are not empty strings are added as the second element
-                    end
-                else
-                    if line_rest1 ~= "" then temptable[2] = line_rest1 end -- Any remainders that are not empty strings are added as the second element
-                end
-                -- DONE PARSING; SAVE THE CLEANUP FOR LATER
-                --logMsg(FWLXCL_TableMergeAndPrint(temptable))
-                --FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][#FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages]+1]
-                table.insert(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages],temptable)
-                --logMsg(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][#FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages]]))
-            end -- End ITEM LINES
-        end
-        i=i+1
-        end
-        file:close()
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then
-        if i ~= nil and i > 0 then logMsg("FWLXCL: Checklist "..inputfile.." parsed")
-        else logMsg("FWLXCL: Failed to parse "..inputfile) end
-        end
-    else
-    logMsg("FWLXCL: Error opening "..inputfile)
-    end
+                     else
+                        temptable[2] = line_rest1
+                     end
+                  else temptable[2] = line_rest1 end -- Any remainders that are not empty strings are added as the second element
+               end
+               -- DONE PARSING; SAVE THE CLEANUP FOR LATER
+               --logMsg(FWLXCL_TableMergeAndPrint(temptable))
+               --FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][#FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages]+1]
+               table.insert(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages],temptable)
+               --logMsg(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][#FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages]]))
+         end -- End ITEM LINES
+      end
+      i=i+1
+      end
+      file:close()
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then
+      if i ~= nil and i > 0 then logMsg("FWLXCL: Checklist "..inputfile.." parsed")
+      else logMsg("FWLXCL: Failed to parse "..inputfile) end
+      end
+   else
+   logMsg("FWLXCL: Error opening "..inputfile)
+   end
 end
 
