@@ -21,6 +21,7 @@ local FWLXCL_Menu_Items = {
     "Verbose Output",           -- Item 6
     "[Separator]",              -- Item 7
     "Reset Window Size & Pos.", -- Item 8
+    "Reload Checklist",         -- Item 9
 }
 local FWLXCL_Menu_Indices = {}
 for i=1,#FWLXCL_Menu_Items do FWLXCL_Menu_Indices[i] = 0 end -- Populate menu indices array
@@ -42,35 +43,39 @@ FWLXCHECKLIST MENU BUILDERS AND HANDLERS
 ]]
 --[[ Menu item callbacks ]]
 local function FWLXCL_Menu_Callback(itemref)
-    if itemref == FWLXCL_Menu_Items[1] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Open",2) == 0 then FWLXCL_Window_Open() else FWLXCL_Window_Close(FWLXCL_Window_ID) end
-        FWLXCL_Menu_Watchdog(1)
-    end
-    if itemref == FWLXCL_Menu_Items[4] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,0) end
-        FWLXCL_Menu_Watchdog(4)
-        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
-    end
-    if itemref == FWLXCL_Menu_Items[5] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,0) end
-        FWLXCL_Menu_Watchdog(5)
-        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
-    end
-    if itemref == FWLXCL_Menu_Items[6] then
-        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
-        FWLXCL_Menu_Watchdog(6)
-        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
-    end
-    if itemref == FWLXCL_Menu_Items[8] then
-        if FWLXCL_Window_ID ~= nil then
-            float_wnd_set_geometry(FWLXCL_Window_ID,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
-        end
-        FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Pos_X",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2))
-        FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Pos_Y",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
-        FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_W",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2))
-        FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_H",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2))
-        FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
-    end
+   if itemref == FWLXCL_Menu_Items[1] then
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Open",2) == 0 then FWLXCL_Window_Open() else FWLXCL_Window_Close(FWLXCL_Window_ID) end
+      FWLXCL_Menu_Watchdog(1)
+   end
+   if itemref == FWLXCL_Menu_Items[4] then
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"AutoCheck",0,2,0) end
+      FWLXCL_Menu_Watchdog(4)
+      FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+   end
+   if itemref == FWLXCL_Menu_Items[5] then
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2,0) end
+      FWLXCL_Menu_Watchdog(5)
+      FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+   end
+   if itemref == FWLXCL_Menu_Items[6] then
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+      FWLXCL_Menu_Watchdog(6)
+      FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+   end
+   if itemref == FWLXCL_Menu_Items[8] then
+      if FWLXCL_Window_ID ~= nil then
+         float_wnd_set_geometry(FWLXCL_Window_ID,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
+      end
+      FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Pos_X",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2))
+      FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Pos_Y",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
+      FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_W",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2))
+      FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_H",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2))
+      FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+   end
+   if itemref == FWLXCL_Menu_Items[9] then
+      FWLXCL_MainArea.Mode = "IndexPage"
+      FWLXCL_Checklist_Reload()
+   end
 end
 --[[ Menu initialization ]]
 function FWLXCL_Menu_Init()
@@ -193,6 +198,12 @@ function FWLXCL_ItemTooltip(string)
             imgui.EndTooltip()
         end
     end
+end
+--[[ Reloads a Checklist ]]
+function FWLXCL_Checklist_Reload()
+   FWLXCL_Checklist_Colors = {}
+   FWLXCL_Checklist_Pages = {}
+   FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
 end
 --[[ Manually checks an item, used for the key command ]]
 function FWLXCL_Manual_Check()
@@ -342,11 +353,7 @@ local function FWLXCL_UI_Top_Bar()
     FWLXCL_ItemTooltip("[Inop] Edit this page.")
     imgui.NextColumn()
     if FWLXCL_MainArea.Mode == "IndexPage" then
-        if imgui.Button("RELOAD "..FWLXCL_ChecklistFile.." ("..(#FWLXCL_Checklist_Pages-1).." CHECKLISTS)",(FWLXCL_Window.W-80),20) then
-        FWLXCL_Checklist_Colors = {}
-        FWLXCL_Checklist_Pages = {}
-        FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
-        end
+        if imgui.Button("RELOAD "..FWLXCL_ChecklistFile.." ("..(#FWLXCL_Checklist_Pages-1).." CHECKLISTS)",(FWLXCL_Window.W-80),20) then FWLXCL_Checklist_Reload() end
         FWLXCL_ItemTooltip("Click to reload "..FWLXCL_ChecklistFile)
     end
     if FWLXCL_MainArea.Mode == "ClistPage" then

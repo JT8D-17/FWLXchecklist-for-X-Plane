@@ -257,7 +257,7 @@ end
 function FWLXCL_Initialize_Dataref_Container(clist_index,clist_item,dref_container)
    for i=1,#FWLXCL_Checklist_Pages[clist_index][clist_item][4] do -- Loop through each item in the input table
       if FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "&&" or FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "||" then -- Case: Item is a boolean operator
-            dref_container[#dref_container+1] = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] -- Append the dataref table with the boolean operator
+         dref_container[#dref_container+1] = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] -- Append the dataref table with the boolean operator
       else -- Case: Item is a dataref or something else
          dref_container[#dref_container+1] = {} -- {1: String,2: Handle,3: Index,4: Old value,5: Evaluation string}
          local dref_string,dref_eval = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i]:match("^(.-):(.*)$") -- Split the dataref string at the first ":"
