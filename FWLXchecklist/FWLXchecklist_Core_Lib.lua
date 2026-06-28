@@ -287,46 +287,189 @@ function FWLXCL_GetFileList(inputdir,filter)
     end
     return out_table
 end
---[[ Splits a dataref string ]]
-local function FWLXCL_Split_DrefString(in_string)
-   local string_trimmed = (string.gsub(in_string, "^%s*(.-)%s*$", "%1")) -- Trim leading and trailing whitespace from input line
-   -- Split input line rest at the "&&" or "||" operators
-   local parts = {} -- Stores each condition part
-   local operators = {} -- Stores operators between parts
-   while true do -- Loop through line rest
-      -- Find positions of && and || operators
-      local andPos = string.find(string_trimmed, "&&")
-      local orPos = string.find(string_trimmed, "||")
-      local splitPos, operator = nil, nil
-      -- Determine which operator comes first in the loop (if both exist)
-      if andPos and orPos then
-         splitPos = andPos < orPos and andPos or orPos
-         operator = andPos < orPos and "&&" or "||"
-      elseif andPos then
-         splitPos, operator = andPos, "&&"
-      elseif orPos then
-         splitPos, operator = orPos, "||"
+
+local Error_String = "FWLXCL WARNING: Dataref evaluation string in line %d not parsed due to %s: %s"
+
+--[[ Tests a dataref string for formatting, disassembles it and stores every "x:y" evaluation in a nested table.
+Disclaimer: This is mostly AI generated code from Ecosia AI, with bugfixes by Lumo AI! ]]
+local function Dataref_String_To_Table(in_string,numline)
+   local reject_result = false -- Will flip when any error is encountered
+   -- Remove all whitespace from the expression
+   trimmed_str = in_string:gsub("%s+", "")
+   -- This function validates the number of arguments in a function call
+   local function validate_function_args(func_name, args_str)
+      local arg_count = 0
+      local in_arg = false
+      local escaped = false
+
+      -- Count the number of arguments (split by commas, ignoring escaped commas)
+      for i = 1, #args_str do
+         local c = args_str:sub(i, i)
+         if c == '\\' then
+               escaped = not escaped
+         elseif c == ',' and not escaped then
+               arg_count = arg_count + 1
+               in_arg = false
+         else
+               in_arg = true
+         end
+         if escaped then escaped = false end
+      end
+      if in_arg then arg_count = arg_count + 1 end
+
+      -- Validate the argument count
+      if func_name == "closer_than" and arg_count ~= 3 then
+         print(string.format(Error_String,numline,"wrong number of arguments (required:3) for 'closer_than'",in_string))
+         return false
+      elseif (func_name == "step" or func_name == "round") and arg_count ~= 1 then
+         print(string.format(Error_String,numline,"wrong number of arguments  (required:1) for step/round",in_string))
+         return false
+      end
+      return true
+   end
+
+   -- Helper function to parse a single term (e.g., "my/dataref/1:>1")
+   local function parse_term(term)
+      local delimiter_pos = term:find(":")
+      if not delimiter_pos then
+         print(string.format(Error_String,numline,"a missing ':'",in_string))
+         return nil
+      end
+      local variable = term:sub(1, delimiter_pos - 1)
+      local evaluation = term:sub(delimiter_pos + 1)
+      if #evaluation == 0 then
+         print(string.format(Error_String,numline,"a missing evaluation after ':'",in_string))
+         return nil
+      end
+
+      -- Check if the evaluation is a function call
+      local open_paren = evaluation:find("%(")
+      if open_paren then
+         local close_paren = evaluation:find("%)", open_paren)
+         if not close_paren then
+            print(string.format(Error_String,numline,"unclosed brackets in 'closer_than'/'step'/'round'",in_string))
+            return nil
+         end
+         local func_name = evaluation:sub(1, open_paren - 1)
+         local args_str = evaluation:sub(open_paren + 1, close_paren - 1)
+         if not validate_function_args(func_name, args_str) then
+            return nil
+         end
+      end
+
+      return {variable, evaluation}
+   end
+
+   -- Recursive function to parse the expression
+   local function parse(expr_part)
+      local result = {}
+      local i = 1
+      local reject = false
+      while i <= #expr_part do
+         local c = expr_part:sub(i, i)
+         if c == "(" then
+            -- Find the matching closing bracket
+            local bracket_count = 1
+            local j = i + 1
+            while j <= #expr_part and bracket_count > 0 do
+               local char = expr_part:sub(j, j)
+               if char == "(" then
+                  bracket_count = bracket_count + 1
+               elseif char == ")" then
+                  bracket_count = bracket_count - 1
+               end
+               j = j + 1
+            end
+            if bracket_count ~= 0 then
+               print(string.format(Error_String,numline,"mismatched brackets (opening without closing)",in_string))
+               return nil -- Terminate function
+            end
+            -- Recursively parse the sub-expression inside the brackets
+            local sub_expr = expr_part:sub(i + 1, j - 2)
+            local parsed_sub_expr = parse(sub_expr)
+            table.insert(result, parsed_sub_expr)
+            i = j
+         elseif c == ")" then
+            print(string.format(Error_String,numline,"mismatched brackets (closing without opening)",in_string))
+            return nil -- Terminate function
+         elseif c == "&" or c == "|" then -- Check for "&&" or "||"
+            if i + 1 <= #expr_part and expr_part:sub(i + 1, i + 1) == c then
+               table.insert(result, c .. c)
+               i = i + 2
+            else
+               print(string.format(Error_String,numline,"an invalid logical operator",in_string))
+               return nil  -- Terminate function
+            end
+         else
+            -- Parse a term (e.g., "my/dataref/1:>1" or "my/dataref/1:closer_than(some/other/dataref/1,some/other/dataref/2,0.05)")
+            local term_end = i
+            while term_end <= #expr_part do
+               local char = expr_part:sub(term_end, term_end)
+               if char == "(" then
+                  -- Handle function calls with arguments
+                  local open_paren = term_end
+                  local close_paren = open_paren
+                  local paren_count = 1
+                  repeat
+                        close_paren = close_paren + 1
+                        local inner_char = expr_part:sub(close_paren, close_paren)
+                        if inner_char == "(" then
+                           paren_count = paren_count + 1
+                        elseif inner_char == ")" then
+                           paren_count = paren_count - 1
+                        end
+                  until paren_count == 0 or close_paren > #expr_part
+                  if paren_count ~= 0 then
+                     print(string.format(Error_String,numline,"mismatched brackets",in_string))
+                     return nil -- Terminate function
+                  end
+                  term_end = close_paren
+               else
+                  -- Determine if this character is a boundary that stops the term
+                  local is_boundary = false
+                  if char == ")" then
+                     is_boundary = true
+                  elseif char == "&" then
+                     if term_end + 1 <= #expr_part and expr_part:sub(term_end + 1, term_end + 1) == "&" then -- Only stop if it's part of "&&". Single '&' is invalid but breaks the term so outer loop catches it.
+                        is_boundary = true
+                     else
+                        is_boundary = true -- Single &: Stop here so outer loop can flag the error
+                     end
+                  elseif char == "|" then -- Only stop if it's part of "||". If it's a single "|", it is a RANGE separator, so DO NOT stop.
+                     if term_end + 1 <= #expr_part and expr_part:sub(term_end + 1, term_end + 1) == "|" then
+                        is_boundary = true
+                     else -- Single |: Continue parsing the term
+                        is_boundary = false
+                     end
+                  end
+
+                  if is_boundary then
+                     break
+                  end
+               end
+               term_end = term_end + 1
+            end
+            local term = expr_part:sub(i, term_end - 1)
+            if #term > 0 then
+               local term_parsed = parse_term(term)
+               if term_parsed ~= nil then table.insert(result,term_parsed) else reject_result = true end
+            end
+            i = term_end
+         end
+      end
+      -- Return nil if any error was encountered
+      if reject_result == false then
+         -- Fix needlessly double nested tables
+         if #result == 1 and type(result[1]) == "table" and #result[1] == 2 then
+            return result[1]
+         end
+         return result
       else
-         break -- No more operators found, exit loop
-      end
-      table.insert(parts, string.sub(string_trimmed, 1, splitPos - 1)) -- Store part before operator
-      table.insert(operators, operator) -- Store the operator itself
-      string_trimmed = string.sub(string_trimmed, splitPos + #operator) -- Continue with remaining text after operator
-   end
-   table.insert(parts, string_trimmed) -- Add final part (after last operator)
-   -- Parse each part into a {dataref, value} table
-   local out_table = {}
-   for i, part in ipairs(parts) do
-      part = string.gsub(part, "^%(", "")  -- Remove opening (, if present
-      part = string.gsub(part, "%)$", "")  -- Remove closing ), if present
-      table.insert(out_table,tostring(part))
-      -- Add operator after each part (except the last one)
-      if i <= #operators then
-         table.insert(out_table, operators[i])
+         return nil
       end
    end
-   --logMsg(FWLXCL_TableMergeAndPrint(out_table))
-   return out_table
+
+   return parse(trimmed_str)
 end
 --[[ Parses a clist.txt file ]]
 function FWLXCL_ChecklistParse(inputfile)
@@ -334,6 +477,7 @@ function FWLXCL_ChecklistParse(inputfile)
    if file then -- File exists
       local i = 0
       for line in file:lines() do
+      i=i+1
       if string.match(line,"^[^#]") then -- Line must not be a comment
          line = line:gsub("[\r\n]","") -- Remove carriage returns and new lines
          -- Pick up color definitions
@@ -345,18 +489,18 @@ function FWLXCL_ChecklistParse(inputfile)
                   FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = string.gsub(splitcolorvals[j],"%s+","")
                   FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1] = tonumber(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors][j+1])
                end
-               --logMsg(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors]))
+               --print(FWLXCL_TableMergeAndPrint(FWLXCL_Checklist_Colors[#FWLXCL_Checklist_Colors]))
          end
          -- Pick up a start of a checklist page or section
          if string.match(line,"^sw_checklist:") then
                local splitline = FWLXCL_SplitString(line,"([^:]+)") -- Split the entire line
                if #splitline == 3 then -- Three items means a new section
                   FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages+1] = {{tostring(splitline[3]),tostring(splitline[2])}} -- Add a new section to the checklist table with the very first item being the name
-                  --logMsg(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][1])
+                  --print(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][1])
                end
          end
          -- START ITEM LINES: Pick up checklist items, i.e. sw_item* (incl. void and _c, etc.), sw_show, sw_continue
-         if FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages] ~= nil and string.match(line,"^sw_item") or string.match(line,"^sw_show") or string.match(line,"^sw_continue") then
+         if FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages] ~= nil and (string.match(line,"^sw_item:") or string.match(line,"^sw_item_c:") or string.match(line,"^sw_itemvoid:") or string.match(line,"^sw_itemvoid_c:") or string.match(line,"^sw_continue:")) then
                if string.find(line,":") ~= nil then -- Insurance against malformatted lines
                   local temptable = {{"",-1},"",""} -- Directive, left side, right side, after that all datarefs in a separate table
                   -- 1) LINE DIRECTIVE :
@@ -373,13 +517,18 @@ function FWLXCL_ChecklistParse(inputfile)
                            local line_rest3 = string.sub(line_rest2,string.find(line_rest2,":")+1) -- Extract string after the ":"
                            -- 4) DATAREFS AND OPERATORS
                            if line_rest3 ~= "" then -- Handle the dataref part of the lines
-                              table.insert(temptable,FWLXCL_Split_DrefString(line_rest3))
+                              local some_table = Dataref_String_To_Table(line_rest3,i)
+                              if some_table ~= nil then
+                                 --print(FWLXCL_TableMergeAndPrint(some_table,","))
+                                 table.insert(temptable,some_table)
+                              end
                            end
                         else
                            if line_rest2 ~= "" then temptable[3] = line_rest2 end -- Any remainders that are not empty strings are added as the second element
                         end
                      else
                         temptable[2] = line_rest1 -- Collect the remainder of the original line
+                        temptable[3] = "" -- Add an empty string in the right column
                      end
                   elseif line_rest1 ~= "" then -- Handle sw_continue and sw_show, if thesee have a line rest
                      if temptable[1][1] == "sw_continue" then
@@ -387,7 +536,11 @@ function FWLXCL_ChecklistParse(inputfile)
                            temptable[2] = string.sub(line_rest1,1,string.find(line_rest1,":")-1) -- Line element 2: Between the first ":" and the next ":"
                            local dref_string = string.sub(line_rest1,string.find(line_rest1,":")+1) -- Extract string after the ":"
                            if dref_string ~= "" then -- Handle the dataref part of the line
-                              table.insert(temptable,FWLXCL_Split_DrefString(dref_string))
+                              local some_table = Dataref_String_To_Table(dref_string,i)
+                              if some_table ~= nil then
+                                 --print(FWLXCL_TableMergeAndPrint(some_table,","))
+                                 table.insert(temptable,some_table)
+                              end
                            end
                         else
                            temptable[2] = line_rest1 -- Collect the remainder of the original line
@@ -395,21 +548,22 @@ function FWLXCL_ChecklistParse(inputfile)
                      else temptable[2] = line_rest1 end -- Any remainders that are not empty strings are added as the second element
                   end
                   -- DONE PARSING
-                  --logMsg(FWLXCL_TableMergeAndPrint(temptable))
+                  --print(FWLXCL_TableMergeAndPrint(temptable))
                   --FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages][#FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages]+1]
                   table.insert(FWLXCL_Checklist_Pages[#FWLXCL_Checklist_Pages],temptable)
                end
+         elseif FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 and not string.match(line,"^sw_checklist:") and not string.match(line,"") then
+            print("FWLXCL Warning: Line "..i.." rejected due to bad formatting: "..line)
          end -- End ITEM LINES
       end
-      i=i+1
       end
       file:close()
       if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then
-      if i ~= nil and i > 0 then logMsg("FWLXCL: Checklist "..inputfile.." parsed")
-      else logMsg("FWLXCL: Failed to parse "..inputfile) end
+      if i ~= nil and i > 0 then print("FWLXCL: Checklist "..inputfile.." parsed")
+      else print("FWLXCL: Failed to parse "..inputfile) end
       end
    else
-   logMsg("FWLXCL: Error opening "..inputfile)
+   print("FWLXCL: Error opening "..inputfile)
    end
 end
 

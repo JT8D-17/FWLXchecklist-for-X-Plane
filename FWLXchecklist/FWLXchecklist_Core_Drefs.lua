@@ -3,6 +3,8 @@
 Library file for FWLXchecklist.lua
 Licensed under the EUPL v1.2: https://eupl.eu/
 
+Disclaimer: Contains AI generated code from Ecosia AI (Mistral) and Lumo AI (various models)!
+
 ]]
 --[[
 
@@ -15,13 +17,15 @@ DATAREFS
 
 ]]
 local FWLXCL_DR_Paused = dataref_table("sim/time/paused")
+local FWLXCL_Dataref_Helpers = {} -- {{string,handle,old value},{string,handle,old value}}
 --[[
 
 FUNCTIONS
 
 ]]
---[[ Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWL functions are partially broken. ]]
+--[[ Helper: Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWL functions are partially broken. ]]
 local function FWLXCL_Dataref_Accessor(handle,index)
+   local num_index = tonumber(index) -- Safety
    if handle ~= nil then
       local dref_type = XPLMGetDataRefTypes(handle) -- Converts the dataref type integer into a bit field
       if dref_type ~= nil and dref_type > 0 then -- Only proceed if the dataref returned a bit field.
@@ -29,15 +33,15 @@ local function FWLXCL_Dataref_Accessor(handle,index)
             print("FWLXCL: Dataref types >= 32 are not supported.")
          elseif dref_type >= 24 and dref_type < 32 then -- Dataref is binned primarily as type floar array
             local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
             return value[0] -- Return first value from array
          elseif dref_type >= 16 and dref_type < 24 then -- Dataref is primarily of type integer array
             local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
             return value[0] -- Return first value from array
          elseif dref_type >= 8 and dref_type < 16 then -- Dataref is primarily of type float array
             local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),index,1) -- Get 1 value at the index from the dataref handle
+            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
             return value[0] -- Return first value from array
          elseif dref_type >= 4 and dref_type < 8 then -- Dataref is primarily of type double
             return FWLXCL_XPLM.XPLMGetDatad(handle)
@@ -47,273 +51,269 @@ local function FWLXCL_Dataref_Accessor(handle,index)
             return FWLXCL_XPLM.XPLMGetDatai(handle)
          end
       else
-         print("FWLXCL: Unknown dataref type detected, returning zero.")
+         print("FWLXCL Warning: Unknown dataref type detected, returning zero.")
          return 0
       end
    else
-      print("FWLXCL: No dataref handle provided!")
+      print("FWLXCL Warning: No dataref handle provided!")
    end
 end
 
---[[ Extracts a dataref string from curly brackets ]]
-local function FWLXCL_Dataref_String(string)
-   local dref_str = string:gsub("^%{(.+)%}$","%1") -- Remove curly brackets
-   local dref_name,dref_idx = dref_str:match("^(.+)%[(%d+)%]$") -- Check if dataref has array brackets and extract index
-   local output
-   if dref_idx ~= nil then -- Different methods of getting a dataref handle depending if the dataref is an array or not
-      output = FWLXCL_Dataref_Accessor(XPLMFindDataRef(dref_name),tonumber(dref_idx))
-   else
-      output = FWLXCL_Dataref_Accessor(XPLMFindDataRef(dref_str),0)
+--[[ Helper: Extracts and returns the base name and index from a dataref string ]]
+local function FWLXCL_Dataref_Base_And_Index(dref_string)
+   local base_name = dref_string
+   local dataref_index = 0
+   local bracket_open = string.find(dref_string,"%[")
+   local bracket_close = string.find(dref_string,"%]")
+   if bracket_open then
+      base_name = string.sub(dref_string,1,bracket_open-1)
+      dataref_index = string.sub(dref_string,bracket_open+1,bracket_close-1)
    end
-   return output
+   --print(base_name..","..dataref_index)
+   return base_name, dataref_index
 end
 
---[[ Trims a right side evaluation of "closer_than(" (12 chars) or "step(" (5 chars), as well as any potential trailing ")"; takes the input string and first character of the output string to return ]]
-local function FWLXCL_Trim_To_Inner(in_string,numchars)
-   local out_string = in_string:sub(numchars) -- Removes "closer_than("
-   --if string.find(out_string,")") then -- Trim any eventual trailing ")"
-   --   local num = string.find(out_string,")")
-   --   out_string = string.sub(out_string,1,num-1)
-   --end
-   out_string = out_string:sub(1, -2)
-   return out_string
-end
-
---[[ Parses a right side value, discriminates between numericals ("50"), datarefs ("{...}") and rounded datarefs or numericals "round(...)" ]]
-local function FWLXCL_Parse_Value(value_str)
-   value_str = value_str:match("^%s*(.-)%s*$") -- Trim whitespace from input string
-   local value_str_o = value_str -- Copy the input string for debugging (see the bottom of the function)
-   -- Evaluate input string for nested "round()" and dataref, i.e. "round({...})"
-   if value_str:find("^round") then
-      value_str = value_str:sub(7) -- Trim "round("
-      if value_str:find(")") then value_str = value_str:sub(1, -2) end -- Trim trailing ")", if one was found
-      if value_str:find("^{") then -- Leftover is a dataref
-         value_str = value_str:sub(2,-2) -- Trim "{}"
-         local dref_value = FWLXCL_Dataref_String(value_str)
-         if dref_value then
-            --print("Rounded dref: "..math.floor(dref_value + 0.5))
-            return math.floor(dref_value + 0.5) -- Return rounded dataref value
-         end
-      else
-         local num = tonumber(value_str)
-         if num then
-            --print("Rounded num: "..math.floor(num + 0.5))
-            return math.floor(num + 0.5) -- Return rounded dataref value
-         end
-      end
-   -- Evaluate input string for dataref, i.e. "{...}"
-   elseif value_str:find("^{") then
-      value_str = value_str:sub(2,-2) -- Trim "{}"
-      local dref_value = FWLXCL_Dataref_String(value_str)
-      if dref_value then
-         --print("Dref: "..dref_value)
-         return dref_value -- Return dataref value
-      end
-   -- Assume input string is a numerical value
-   else
-      local num = tonumber(value_str)
-      if num then
-         --print("Number: "..num)
-         return num
-      end
-   end
-   -- Fallback for malformed input strings
-   print("FWLXCL: Could not parse value: "..value_str_o)
-end
-
---[[ Evaluates a dataref's condition and returns true or false ]]
-local function FWLXCL_Evaluate_Dref_Condition(container,item_index,value_now,value_old,op_string)
-   local result = false -- Default result
-   --[[ CASE: closer_than closer_than(v1, v2, epsilon) ]]
-   if op_string:find("closer_than") then
-      local args_str = op_string:sub(13) -- Trims "closer_than("
-      if args_str then
-         local t = {}
-         for arg in args_str:gmatch("[^,]+") do -- Split args by comma
-            table.insert(t, arg:match("^%s*(.-)%s*$"))
-         end
-         if #t >= 3 then
-            local v1 = FWLXCL_Parse_Value(t[1])
-            local v2 = FWLXCL_Parse_Value(t[2])
-            local eps = FWLXCL_Parse_Value(t[3])
-            result = (math.abs(v1 - v2) < eps)
-            return result
-         end
-      end
-      return false
-   end
-   --[[ CASE: step(value) ]]
-   if op_string:find("step") then
-      local args_str = op_string:sub(6) -- Trims "step("
-      if args_str then
-         local val = FWLXCL_Parse_Value(args_str)
-         result = (val >= 0) -- step returns 1 if >= 0, else 0
-         return result
-      end
-      return false
-   end
-   --[[ CASE: INPUT IS A VALID DATAREF VALUE AND NOT NIL ]]
-   if not op_string:find("closer_than") and not op_string:find("step") and value_now ~= "" and value_old ~= "" then
-       --[[ Attempt to extract any operations as prefixes from the right hand side string ]]
-      local value_string = op_string
-      local prefix = ""
-      -- Check for 2-char prefixes first
-      if op_string:find("^>=") then prefix = ">=" value_string = op_string:sub(3)
-      elseif op_string:find("^<=") then prefix = "<=" value_string = op_string:sub(3)
-      elseif op_string:find("^!=") then prefix = "!=" value_string = op_string:sub(3)
-      elseif op_string:find("^+>") then prefix = "+>" value_string = op_string:sub(3)
-      elseif op_string:find("^-%<") then prefix = "-<" value_string = op_string:sub(3)
-      elseif op_string:find("^><") then prefix = "><" value_string = op_string:sub(3)
-      -- Check for 1-char prefixes
-      elseif op_string:find("^>") then prefix = ">" value_string = op_string:sub(2)
-      elseif op_string:find("^<") then prefix = "<" value_string = op_string:sub(2)
-      elseif op_string:find("^!") then prefix = "!" value_string = op_string:sub(2)
-      elseif op_string:find("^==") then prefix = "==" value_string = op_string:sub(2)
-      elseif op_string:find("^:") then prefix = ":" value_string = op_string:sub(2)
-      end
-
-      --[[ CASE: Transition Operator (e.g., "10:20"); dataref must be lower than value 1 and then exceed value 2 in order to evaluate "true" ]]
-      if prefix == "" and op_string:find(":") then
-         --local min_val, max_val = op_string:match("^(-?%d+%.?%d*):(-?%d+%.?%d*)$")
-         local colon_pos = op_string:find(":")
-         local min_val = op_string:sub(1,colon_pos-1) -- Extract minimum value from input string (until ":")
-         local max_val = op_string:sub(colon_pos+1) -- Extract maximum value from input string (after ":")
-         if min_val and max_val then
-            min_val = FWLXCL_Parse_Value(min_val)
-            max_val = FWLXCL_Parse_Value(max_val) -- Convert to numbers
-            if container[item_index][7] == nil and value_now < min_val then container[item_index][7] = 1 result = false end -- Prime
-            if container[item_index][7] ~= nil and value_now > max_val then table.remove(container[item_index],7) result = true end -- Only evaluate to true if dref was primed
-            return result
-         end
-      end
-
-      --[[ CASE: Interval Operator (e.g., "10|20"); dataref must be within interval specified in order to evaluate "true" ]]
-      if prefix == "" and op_string:find("|") then
-         local min_val, max_val = op_string:match("^(-?%d+%.?%d*)|(-?%d+%.?%d*)$") -- Split the interval string at "|"
-         if min_val and max_val then
-            min_val = FWLXCL_Parse_Value(min_val) max_val = FWLXCL_Parse_Value(max_val) -- Convert to numbers
-            if min_val > max_val then min_val, max_val = max_val, min_val end -- Ensure min <= max (swap if necessary)
-            result = (value_now >= min_val and value_now <= max_val) -- Check if value is within interval (inclusive)
-            return result
-         else
-            result = (value_now == tonumber(op_string))
-            return result
-         end
-      end
-
-      --[[ CASE: Increased by more than the target value ]]
-      if prefix == "+>" then
-         if value_old ~= nil then
-            result = ((value_now - value_old) > FWLXCL_Parse_Value(value_string))
-         else
-            result = false -- First run: no old value, cannot detect change yet
-         end
-
-      --[[ CASE: Decreased by more than the target value ]]
-      elseif prefix == "-<" then
-         if value_old ~= nil then
-            result = ((value_old - value_now) > FWLXCL_Parse_Value(value_string))
-         else
-            result = false -- First run: no old value, cannot detect change yet
-         end
-
-      --[[ CASE: Changed by more than the target value (absolute difference) ]]
-      elseif prefix == "><" then
-         if value_old ~= nil then
-            result = (math.abs(value_now - value_old) > FWLXCL_Parse_Value(value_string))
-         else
-            result = false  -- First run: no old value, cannot detect change yet
-         end
-
-      --[[ CASE: Greater than ]]
-      elseif prefix == ">" then
-         result = (value_now > FWLXCL_Parse_Value(value_string))
-
-      --[[ CASE: Lower than ]]
-      elseif prefix == "<" then
-         result = (value_now < FWLXCL_Parse_Value(value_string))
-
-      --[[ CASE: Greater than or equal ]]
-      elseif prefix == ">=" then
-         result = (value_now >= FWLXCL_Parse_Value(value_string))
-
-      --[[ CASE: Lower than or equal ]]
-      elseif prefix == "<=" then
-         result = (value_now <= FWLXCL_Parse_Value(value_string))
-
-      --[[ CASE: Not equal or not ]]
-      elseif prefix == "!=" or prefix == "!" then
-         result = (value_now ~= FWLXCL_Parse_Value(value_string))
-
-      --[[ CASE: Equal ]]
-      elseif prefix == "==" or prefix == ":" or prefix == "" then
-         result = (value_now == FWLXCL_Parse_Value(value_string))
-      end
-
-      return result
-   end
-end
---[[ Initializes a dataref container for a cheecklist item ]]
-function FWLXCL_Initialize_Dataref_Container(clist_index,clist_item,dref_container)
-   for i=1,#FWLXCL_Checklist_Pages[clist_index][clist_item][4] do -- Loop through each item in the input table
-      if FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "&&" or FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] == "||" then -- Case: Item is a boolean operator
-         dref_container[#dref_container+1] = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i] -- Append the dataref table with the boolean operator
-      else -- Case: Item is a dataref or something else
-         dref_container[#dref_container+1] = {} -- {1: String,2: Handle,3: Index,4: Old value,5: Evaluation string}
-         local dref_string,dref_eval = FWLXCL_Checklist_Pages[clist_index][clist_item][4][i]:match("^(.-):(.*)$") -- Split the dataref string at the first ":"
-         local dataref,dataref_index = string.match(dref_string,"(.-)%[(%d+)%]$") -- Check if dataref has an index, returns nil for index if none
-         dref_container[#dref_container][1] = dref_string
-         dref_container[#dref_container][2] = ""
-         dref_container[#dref_container][3] = ""
-         if dataref~= nil and dataref_index ~= nil then -- Different methods of getting a dataref handle depending if the dataref is an array or not
-            dref_container[#dref_container][2] = XPLMFindDataRef(dataref) -- Append the dataref sub-table with its handle
-            dref_container[#dref_container][3] = tonumber(dataref_index) -- Append the dataref sub-table with the index of the dataref value in an array
-            --print(dataref..": "..tostring(dref_container[#dref_container][2]))
-         elseif XPLMFindDataRef(dref_string) ~= nil then
-            dref_container[#dref_container][2] = XPLMFindDataRef(dref_string) -- Append the dataref sub-table with its handle
-            dref_container[#dref_container][3] = 0 -- Append the dataref sub-table with the index of the dataref value in an array
-            --print(dref_string..": "..tostring(dref_container[#dref_container][2]))
-         end
-         -- Only do the following if a dataref handle was found
-         if dref_container[#dref_container][2] ~= "" and dref_container[#dref_container][3] ~= "" then
-            dref_container[#dref_container][4] = FWLXCL_Dataref_Accessor(dref_container[#dref_container][2],dref_container[#dref_container][3]) -- Get values for "value old" table
-         else
-            dref_container[#dref_container][4] = ""
-         end
-         dref_container[#dref_container][5] = dref_eval
-      end
-   end
-end
---[[ Evaluates datarefs in a container ]]
-function FWLXCL_Evaluate_Datarefs(dref_container)
-   if FWLXCL_DR_Paused[0] == 0 then -- Only run this when not paused
-      local final_result = false -- Initialize result
-      -- Evaluate individual datarefs in the container
-      for i=1,#dref_container do -- Loop through each item in the input table
-         if type(dref_container[i]) == "table" and #dref_container[i] >= 5 then -- Only proceed when it's a dataref table
-            -- Only evaluate if a dataref string was provided, else only evaluate right of the ":"
-            if dref_container[i][2] ~= "" and dref_container[i][3] ~= "" and dref_container[i][4] ~= "" then
-               --print(dref_container[i][1]..", handle: "..tostring(dref_container[i][2])..", index: "..dref_container[i][3])
-               local dref_value = FWLXCL_Dataref_Accessor(dref_container[i][2],dref_container[i][3]) -- Get the dataref's current value
-               --print(dref_container[i][1]..", now:"..dref_value..", eval: "..dref_container[i][5])
-               dref_container[i][6] = FWLXCL_Evaluate_Dref_Condition(dref_container,i,dref_value,dref_container[i][4],dref_container[i][5]) -- Evaluate the dataref {1: String,2: Handle,3: Index,4: Old value,5: Evaluation string} and append table with result
-               --print(dref_container[i][1]..", new: "..dref_value..", old: "..dref_container[i][4]..", eval result: "..tostring(dref_container[i][6]))
-               dref_container[i][4] = dref_value -- Write current value to old value item
-            else
-               dref_container[i][6] = FWLXCL_Evaluate_Dref_Condition(dref_container,i,"","",dref_container[i][5]) -- Evaluate the dataref (container, item index, current value, old value, evaluation) and append table with result
+--[[ Helper: Recursive helper to traverse the table structure. tbl = input table (can be nested), collected = output table ]]
+local function FWLXCL_Dataref_Scan_Recursive(tbl,collected)
+   -- Ensure we are working with a table
+   if type(tbl) ~= "table" then return end
+   -- Iterate over all items in the table
+   for _, item in ipairs(tbl) do
+      local t_type = type(item)
+      if t_type == "table" then -- Recurse into nested tables
+         FWLXCL_Dataref_Scan_Recursive(item, collected)
+      elseif t_type == "string" then -- We found a string. Now we need to extract datarefs from it. They might be inside round(...), closer_than(...), or surrounded by { }.
+         local str = item
+         -- Strategy: Use a pattern match to find valid dataref substrings within the noisy string. Pattern breakdown: [%a][%w_/%[%]]*, where [:%a%] starts with a letter (valid start of namespace) and [%w_/%[%]]* is followed by alphanumeric, underscore, slash, or brackets. We use gmatch to find all occurrences.
+         -- Note: This assumes datarefs don't contain special chars other than letters, numbers, _, /, and [].
+         local potential_refs = {}
+         -- Match standard dataref patterns: word/word/word or word/word/word[num]. We specifically look for the sequence that looks like a path. To avoid matching "round(" or "closer_than(", we rely on the fact that those functions usually have a specific structure, but a simple regex for paths usually works because function names don't typically have slashes. Regex: Look for a letter, then any combination of alphanum, underscore, slash, bracket, ensuring it contains at least one slash (to confirm it's a path).
+         for matched in string.gmatch(str,"[%a%d][%w_/%[%]]*") do
+            -- Filter candidates: must contain a slash to be a valid X-Plane dataref path
+            if string.find(matched, "/") then
+               -- Additional validation: Ensure it doesn't look like a function name attached (e.g. "round(" shouldn't match if it's just the word round without slash). Since we require "/", this filters out most false positives. Clean up any trailing characters that aren't part of the name/index e.g. if the regex grabbed "my/data[0]," -> strip comma
+               matched = string.gsub(matched, "%s+", "") -- trim whitespace
+               matched = string.gsub(matched, "^%(", "") -- remove leading paren if captured weirdly
+               matched = string.gsub(matched, "[(%)><!]+$", "") -- Remove trailing noise like ), >, ! etc that might be attached if the regex was looser, but our regex is strict. Let's just ensure it doesn't end with punctuation
+               if #matched > 0 then
+                  local not_found = true
+                  for i=1,#collected do if collected[i] == matched then not_found = false end end -- Dataref is already in table
+                  if not_found == true then table.insert(collected,matched) end
+               end
             end
          end
       end
-      -- Evaluate a dataref chain connected by boolean operators
-      if #dref_container[1] >= 6 then final_result = dref_container[1][6] end -- Assign the result of the first dataref evaluation as the final result
-      for i=1,#dref_container do -- Loop through the entire dataref container
-         if type(dref_container[i]) == "string" and #dref_container[i-1] >= 6 and #dref_container[i+1] >= 6 then -- Check if the current item is a boolean operator and if the datarefs
-            if dref_container[i] == "&&" then final_result = final_result and dref_container[i+1][6] -- AND ("&&"): Both must be true
-            elseif dref_container[i] == "||" then final_result = final_result or dref_container[i+1][6] end -- OR ("||"): At least one must be true
-            --print(string.format("Intermediate: %s %s %s = %s",tostring(dref_container[i-1][6]),dref_container[i],tostring(dref_container[i+1][6]),tostring(final_result))) -- Debug
+      -- Ignore other types (numbers, booleans) as per "non-table elements are strings" rule (though standard Lua tables can hold numbers, your prompt says non-tables are strings)
+   end
+end
+
+--[[ Populates the table for dataref helpers ]]
+function FWLXCL_Populate_Dref_Helper(input_table)
+   FWLXCL_Dataref_Helpers = {} -- Reset the table
+   local error_string = ""
+   if type(input_table) ~= "table" then
+      error_string = error_string.."- Dataref table is malformed; no dataref helpers collected\n"
+   else
+      -- 2. Extract unique dataref names
+      local unique_datarefs = {} -- Used as a set: key=dataref_name,value=true
+      FWLXCL_Dataref_Scan_Recursive(input_table, unique_datarefs)
+      if #unique_datarefs == 0 then
+         error_string = error_string.."- No datarefs extracted from input table.\n"
+      end
+      -- 3. Process each unique dataref to get the handle
+      for i=1,#unique_datarefs do
+         -- Get the dataref base and index
+         local dref_base, dref_index = FWLXCL_Dataref_Base_And_Index(unique_datarefs[i])
+         -- Call XPLMFindDataRef. Note: XPLMFindDataRef returns a handle (opaque pointer) or nil
+         local dataref_handle = XPLMFindDataRef(dref_base)
+         -- Check if the handle was found and if yes, store it.
+         if dataref_handle == nil then
+            error_string = error_string..string.format("- Dataref '%s' not found.\n",unique_datarefs[i])
+         else
+            table.insert(FWLXCL_Dataref_Helpers,{unique_datarefs[i],dataref_handle,FWLXCL_Dataref_Accessor(dataref_handle,dref_index)})
          end
       end
-      --print("Final result: "..tostring(final_result))
-      return final_result
+      --print(string.format("FWLXCL: Populated %d dataref helpers.", #FWLXCL_Dataref_Helpers))
+      --print(FWLXCL_TableMergeAndPrint(FWLXCL_Dataref_Helpers))
+      return error_string
+   end
+end
+--[[ Helper: Gets a dataref value from the simulator ("now") or from its old value helper table ("old") ]]
+local function FWLXCL_Get_Dataref_Value(dataref_string,mode)
+   local dref_base,dref_index = FWLXCL_Dataref_Base_And_Index(dataref_string)
+   --print("BASE: "..dref_base..", INDEX: "..dref_index)
+   for i=1,#FWLXCL_Dataref_Helpers do
+      if FWLXCL_Dataref_Helpers[i][1] == dataref_string then
+         if mode == "now" or mode == nil then
+            return FWLXCL_Dataref_Accessor(FWLXCL_Dataref_Helpers[i][2],dref_index)
+         end
+         if mode == "old" then
+            return FWLXCL_Dataref_Helpers[i][3]
+         end
+      end
+   end
+end
+--[[ Helper: Sets a dataref value in its old value helper table ("old"). ]]
+local function FWLXCL_Set_Dataref_Value(dataref_string,mode,in_value)
+   for i=1,#FWLXCL_Dataref_Helpers do
+      if FWLXCL_Dataref_Helpers[i][1] == dataref_string then
+         if mode == "old" then
+            FWLXCL_Dataref_Helpers[i][3] = in_value
+         end
+      end
+   end
+end
+--[[ Helper: Extract value from a tree node string which might be a number, dataref, or a wrapped dataref ]]
+local function FWLXCL_Resolve_Tree_Value(in_string,mode)
+   in_string = tostring(in_string):gsub("%s", "") -- Remove whitespace
+   --print("IN: "..in_string)
+   -- Check if it's a plain number and if yes, return it
+   if tonumber(in_string) then
+      --print("N: "..in_string)
+      return tonumber(in_string)
+   end
+   -- Check if it's a wrapped dataref e.g., "(my/dataref/1)"
+   if string.match(in_string, "^%(.+%)$") or string.match(in_string, "^%{.+%}$") then
+      --print("DR1: "..in_string)
+      return FWLXCL_Get_Dataref_Value(in_string:sub(2, -2),mode)
+   end
+   -- Check if it's a raw dataref (based on your example "some/other/dataref/1" inside closer_than)
+   if string.match(in_string, ".+/.+") then
+      --print("DR2: "..in_string)
+      return FWLXCL_Get_Dataref_Value(in_string,mode)
+   end
+   print("FWLXCL Warning: Cannot resolve value of " .. in_string)
+end
+--[[ Helper: Core logic to evaluate a single condition pair: {variable, comparator_string} ]]
+local function FWLXCL_Evaluate_Tree_Node_Condition(conditionTable)
+   local result = false
+   -- Condition table integrity check
+   if #conditionTable ~= 2 then
+      print("FWLXCL Error: Evaluation table must have exactly 2 members: {variable, comparator}")
+   else
+      -- STEP 1: Get the value and old value of whatever is on the left side
+      local varVal = FWLXCL_Resolve_Tree_Value(conditionTable[1]) -- Get the value of whatever is of the left side (dataref or number)
+      local oldVal = FWLXCL_Resolve_Tree_Value(conditionTable[1],"old") -- Fetch old dataref value for delta operations
+      --print(varVal..","..oldVal)
+
+      -- STEP 2: Extract operators from comparator string
+      local op, rawVal
+      if string.match(conditionTable[2], "^+>") then     op = "+>" rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^-<") then op = "-<" rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^><") then op = "><" rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^>=") then op = ">=" rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^<=") then op = "<=" rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^==") then op = "="  rawVal = conditionTable[2]:sub(3)
+      elseif string.match(conditionTable[2], "^>") then  op = ">"  rawVal = conditionTable[2]:sub(2)
+      elseif string.match(conditionTable[2], "^<") then  op = "<"  rawVal = conditionTable[2]:sub(2)
+      elseif string.match(conditionTable[2], "^!") then  op = "!"  rawVal = conditionTable[2]:sub(2)
+      else op = "=" rawVal = conditionTable[2]
+      end
+
+      -- STEP 3: Resolve target values (handling functions and ranges)
+      local targetVal
+      if string.find(rawVal, "%|") then -- Check for operator: Range ("|")
+        local p1, p2 = rawVal:match("^(.+)%|(.+)$")
+        targetVal = {FWLXCL_Resolve_Tree_Value(p1), FWLXCL_Resolve_Tree_Value(p2)}
+      elseif string.find(rawVal, ":") then -- Check for operator: Sequential (":")
+        local p1, p2 = rawVal:match("^(.+):(.+)$")
+        targetVal = {FWLXCL_Resolve_Tree_Value(p1), FWLXCL_Resolve_Tree_Value(p2)}
+      elseif string.match(rawVal, "^round%((.+)%)$") then -- Check for round()
+         local inner = rawVal:match("^round%((.+)%)$")
+         targetVal = math.floor(FWLXCL_Resolve_Tree_Value(inner) + 0.5)
+      elseif string.match(rawVal, "^step%((.+)%)$") then -- Check for step()
+         local inner = rawVal:match("^step%((.+)%)$")
+         targetVal = (FWLXCL_Resolve_Tree_Value(inner) >= 0) and 1 or 0
+      elseif string.match(rawVal, "^closer_than%((.*),(.*),(.*)%)$") then -- Check for closer_than()
+         local v1,v2,eps = rawVal:match("^closer_than%((.*),(.*),(.*)%)$")
+         v1 = FWLXCL_Resolve_Tree_Value(v1)
+         v2 = FWLXCL_Resolve_Tree_Value(v2)
+         eps = FWLXCL_Resolve_Tree_Value(eps)
+         targetVal = (math.abs(v1 - v2) < eps) and 1 or 0
+      else
+         targetVal = FWLXCL_Resolve_Tree_Value(rawVal)
+      end
+
+      -- STEP 4: Execute Comparison based on operator
+      if type(targetVal) ~= "table" then -- Check if target values are not a table
+         if op == "+>" and oldVal ~= nil then -- "Increased by more than" requires an old value
+            result = (varVal - oldVal) > targetVal
+            FWLXCL_Set_Dataref_Value(conditionTable[1],"old",varVal) -- Update the dataref's old value
+         elseif op == "-<" and oldVal ~= nil then -- "Decreased by more than" requires an old value
+            result = (oldVal - varVal) > targetVal
+            FWLXCL_Set_Dataref_Value(conditionTable[1],"old",varVal) -- Update the dataref's old value
+         elseif op == "><" and oldVal ~= nil then -- "Changed by more than (absolute difference)" requires an old value
+            result = math.abs(varVal - oldVal) > targetVal
+            FWLXCL_Set_Dataref_Value(conditionTable[1],"old",varVal) -- Update the dataref's old value
+         elseif op == ">" then -- Greater than
+            result = varVal > targetVal
+         elseif op == "<" then -- Lower than
+            result = varVal < targetVal
+         elseif op == "!" then -- Not
+            result = varVal ~= targetVal
+         elseif op == ">=" then -- Greater than or equal
+            result = varVal >= targetVal
+         elseif op == "<=" then -- Lower than or equal
+            result = varVal <= targetVal
+         else -- Equal or unknown
+            result = varVal == targetVal
+         end
+      elseif #targetVal == 2 then -- Table integrity check
+         if rawVal:find("%|") then -- Range
+            result = (varVal >= targetVal[1]) and (varVal <= targetVal[2])
+         elseif rawVal:find(":") then -- Sequence
+            if varVal < targetVal[1] and oldVal ~= 999 then FWLXCL_Set_Dataref_Value(conditionTable[1],"old",999) end
+            result = varVal > targetVal[2] and oldVal == 999
+         end
+      end
+   end
+   return result
+end
+--[[ Main Recursive Evaluator for a nested table ]]
+function FWLXCL_Evaluate_Condition_Tree(node)
+   --print(FWLXCL_TableMergeAndPrint(node),",")
+   -- Base Case 1: Standard {variable, comparator_string}
+   if type(node) == "table" and #node == 2 then
+      if (type(node[1]) == "string" or type(node[1]) == "number") and type(node[2]) == "string" then
+         return FWLXCL_Evaluate_Tree_Node_Condition(node)
+      end
+   else
+      -- Recursive Case: Process logical operators, the structure is { LeftOperand, Operator, RightOperand } or a similar flattened list, e.g. { {{a,b}, &&, {c,d}}, ||, {{e,f}, &&, {g,h}} }
+      local result = nil
+      local lastOp = nil
+      -- Recurse through the nested table
+      for i, item in ipairs(node) do
+         if item == "&&" or item == "||" then
+            lastOp = item
+         elseif type(item) == "table" then
+            local val = FWLXCL_Evaluate_Condition_Tree(item)
+            if result == nil then
+               result = val
+            else
+               if lastOp == "&&" then
+                  result = result and val
+               elseif lastOp == "||" then
+                  result = result or val
+               else
+                  -- Implicit AND if no explicit operator?
+                  -- Usually in these DSLs, adjacency might imply AND.
+                  -- But your example shows explicit operators.
+                  -- Fallback to AND
+                  result = result and val
+               end
+            end
+            lastOp = nil -- Reset after applying
+         elseif type(item) == "boolean" then
+            -- Direct boolean value (rare but possible)
+            if result == nil then
+               result = item
+            else
+               if lastOp == "&&" then result = result and item
+               elseif lastOp == "||" then result = result or item
+               end
+            end
+         end
+      end
+      return result or false
    end
 end
