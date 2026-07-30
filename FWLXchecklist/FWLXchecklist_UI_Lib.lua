@@ -18,15 +18,16 @@ local FWLXCL_Menu_Items = {
     "[Separator]",              -- Item 3
     "Auto-Check Items",         -- Item 4
     "No Tooltips in VR",        -- Item 5
-    "Verbose Output",           -- Item 6
-    "[Separator]",              -- Item 7
-    "Reset Window Size & Pos.", -- Item 8
-    "Reload Checklist",         -- Item 9
+    "Hide in Ext. Views",       -- Item 6
+    "Verbose Output",           -- Item 7
+    "[Separator]",              -- Item 8
+    "Reset Window Size & Pos.", -- Item 9
+    "Reload Checklist",         -- Item 10
 }
 local FWLXCL_Menu_Indices = {}
 for i=1,#FWLXCL_Menu_Items do FWLXCL_Menu_Indices[i] = 0 end -- Populate menu indices array
 local FWLXCL_Window_ID = nil    -- Window ID
-local FWLXCL_Window = {X=0,Y=0,W=0,H=0} -- Window properties
+local FWLXCL_Window = {X=0,Y=0,W=0,H=0,Auto_Closed=0} -- Window properties
 local FWLXCL_MainArea = {Mode="",ClistNum=-1,ClistNumOld=-1,CursorPos=-1,CursorPosOld=-1,LastCheckable=-1,LastItem=-1,LastTime=os.clock(),ActiveItem="",Dataref_Helper_Errors=""}
 --[[
 
@@ -34,6 +35,7 @@ DATAREFS
 
 ]]
 local FWLXCL_DR_VR_Status = dataref_table("sim/graphics/VR/enabled")
+local FWLXCL_DR_Ext_View = dataref_table("sim/graphics/view/view_is_external")
 local FWLXCL_DR_Paused = dataref_table("sim/time/paused")
 --[[
 
@@ -57,11 +59,16 @@ local function FWLXCL_Menu_Callback(itemref)
       FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
    end
    if itemref == FWLXCL_Menu_Items[6] then
-      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2,0) end
       FWLXCL_Menu_Watchdog(6)
       FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
    end
-   if itemref == FWLXCL_Menu_Items[8] then
+   if itemref == FWLXCL_Menu_Items[7] then
+      if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,1) else FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Verbose",0,2,0) end
+      FWLXCL_Menu_Watchdog(7)
+      FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
+   end
+   if itemref == FWLXCL_Menu_Items[9] then
       if FWLXCL_Window_ID ~= nil then
          float_wnd_set_geometry(FWLXCL_Window_ID,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_X",2) + FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_W",2),FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Pos_Y",2))
       end
@@ -71,7 +78,7 @@ local function FWLXCL_Menu_Callback(itemref)
       FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_H",2,FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window_Defaults","Size_H",2))
       FWLXCL_ConfigFileWrite(FWLXCL_ConfigVars,FWLXCL_ConfigFile)
    end
-   if itemref == FWLXCL_Menu_Items[9] then
+   if itemref == FWLXCL_Menu_Items[10] then
       FWLXCL_MainArea.Mode = "IndexPage"
       FWLXCL_Checklist_Reload()
    end
@@ -96,6 +103,7 @@ function FWLXCL_Menu_Init()
         FWLXCL_Menu_Watchdog(4)        -- Watchdog for menu item 4
         FWLXCL_Menu_Watchdog(5)        -- Watchdog for menu item 5
         FWLXCL_Menu_Watchdog(6)        -- Watchdog for menu item 6
+        FWLXCL_Menu_Watchdog(7)        -- Watchdog for menu item 7
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then print("FWLXchecklist menu built!") end
     end
 end
@@ -138,6 +146,9 @@ function FWLXCL_Menu_Watchdog(index)
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"NoVRTooltips",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
     end
     if index == 6 then
+        if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
+    end
+    if index == 7 then
         if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 0 then FWLXCL_Menu_CheckItem(index,"Deactivate") else FWLXCL_Menu_CheckItem(index,"Activate") end
     end
 end
@@ -538,5 +549,10 @@ FWLXCHECKLIST FUNCTIONS
 ]]
 --[[ Core, timed FWLXchecklist logic]]
 function FWLXCL_Main_Loop()
-    FWLXCL_Menu_Watchdog(1)
+   FWLXCL_Menu_Watchdog(1)
+   -- Auto-hide FWLXCL window in external views when the option is enabled.
+   if FWLXCL_Window_ID ~= nil and not float_wnd_is_popped(FWLXCL_Window_ID) and FWLXCL_GetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2) == 1 then
+      if FWLXCL_DR_Ext_View[0] == 0 and FWLXCL_Window.Auto_Closed == 1 then float_wnd_set_visible(FWLXCL_Window_ID,1) FWLXCL_Window.Auto_Closed = 0 end
+      if FWLXCL_DR_Ext_View[0] == 1 and float_wnd_get_visible(FWLXCL_Window_ID) then float_wnd_set_visible(FWLXCL_Window_ID,0) FWLXCL_Window.Auto_Closed = 1 end
+   end
 end

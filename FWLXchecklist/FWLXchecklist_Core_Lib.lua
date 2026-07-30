@@ -32,6 +32,7 @@ FWLXCL_ConfigVars = {
     },
     {"AutoCheck",1}, -- Auto-Check Items
     {"NoVRTooltips",0}, -- Suppress tooltips in VR
+    {"HideInExt",1}, -- Auto-Hide FWLXCL in external views
     {"Verbose",1}, -- Verbose output (to developer console)
 }
 --[[ The container for FWLXCL color definition: {{white,1.0,1.0,1.0},{red,0.5,0.5,0.5},...} ]]
