@@ -15,8 +15,8 @@ Most of the Xchecklist checklist syntax is supported. Refer to the original [Xch
 ### Supported
 
 - Checklist definition: `sw_checklist`.    
-**Note:** Each checklist **must* possess a section/chapter/checklist title in order to show up in FWLXCL's checklist selection, i.e. `sw_checklist:Flight Preparation:Flight Preparation`
-- Color table definitions with `sw_define_colour:[name of color]:R,G,B`
+**Note:** Each checklist *must* possess a section/chapter/checklist title in order to show up in FWLXCL's checklist selection, i.e. `sw_checklist:Flight Preparation:Flight Preparation`
+- Color table definitions with `sw_define_colour:[name of color]:B,G,R`
 - Item directives, checkable: `sw_item`, `sw_item_c`, with or without a dataref evaluation.  
 If no dataref evaluation is added, the item will have to be checked manually in order to proceed.
 - Item directives, non-checkable:  `sw_itemvoid`, `sw_itemvoid_c`.      

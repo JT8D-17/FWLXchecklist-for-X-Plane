@@ -28,7 +28,7 @@ local FWLXCL_Menu_Indices = {}
 for i=1,#FWLXCL_Menu_Items do FWLXCL_Menu_Indices[i] = 0 end -- Populate menu indices array
 local FWLXCL_Window_ID = nil    -- Window ID
 local FWLXCL_Window = {X=0,Y=0,W=0,H=0,Auto_Closed=0} -- Window properties
-local FWLXCL_MainArea = {Mode="",ClistNum=-1,ClistNumOld=-1,CursorPos=-1,CursorPosOld=-1,LastCheckable=-1,LastItem=-1,LastTime=os.clock(),ActiveItem="",Dataref_Helper_Errors=""}
+local FWLXCL_MainArea = {Mode="",ClistNum=-1,ClistNumOld=-1,CursorPos=-1,CursorPosOld=-1,LastCheckable=-1,LastItem=-1,LastTime=os.clock(),ActiveItem="",Dataref_Helper_Errors="",CListName=""}
 --[[
 
 DATAREFS
@@ -189,7 +189,7 @@ local function FWLXCL_ChecklistText(intable,index)
          for j=1,#texttbl do
                imgui.PushStyleColor(imgui.constant.Col.Text,FWLXCL_GetColor(colortbl[j]))
                imgui.TextUnformatted(texttbl[j])
-               imgui.PopStyleColor()
+               imgui.PopStyleColor(1)
                if j < #texttbl then imgui.SameLine() end
          end
       else -- Does not have color information
@@ -239,7 +239,7 @@ local function FWLXCL_Checkable_Button(index_list,index_item,mode,tooltip)
         imgui.PushStyleColor(imgui.constant.Col.ButtonActive,0x00FFAE00)
         if imgui.Button("OK##"..index_item,20,20) then end
     end
-    imgui.PopStyleColor()
+    imgui.PopStyleColor(3)
     FWLXCL_ItemTooltip(tooltip)
 end
 --[[ Determines the page's cursor position for checkable items ]]
@@ -256,7 +256,8 @@ end
 --[[ Resets the checked status of checklist items ]]
 local function FWLXCL_Init_Clist_Page(index)
    --print("FWLXCL: New Checklist page: "..FWLXCL_Checklist_Pages[index][1][1])
-   float_wnd_set_title(FWLXCL_Window_ID,FWLXCL_UtilityName.." ("..FWLXCL_Checklist_Pages[index][1][1]..")") -- Set the current Checklist's title in the window title
+   FWLXCL_MainArea.CListName = FWLXCL_Checklist_Pages[index][1][1]
+   FWLXCL_Window_Title() -- Refresh the window title
    FWLXCL_MainArea.LastCheckable = -1     -- Reset the index of the last checkable item on the page
    FWLXCL_MainArea.LastItem = -1          -- Reset the index of the last item on the page
    FWLXCL_MainArea.CursorPos = -1         -- Reset the current cursor position
@@ -357,7 +358,7 @@ local function FWLXCL_UI_ClistPage()
       imgui.Separator()
       imgui.PushStyleColor(imgui.constant.Col.Text,FWLXCL_ImguiColors.Caution)
       imgui.TextUnformatted("Dataref errors found!\nActive Item: "..FWLXCL_MainArea.ActiveItem.."\nErrors:\n"..FWLXCL_MainArea.Dataref_Errors.."\nFix the checklist!")
-      imgui.PopStyleColor()
+      imgui.PopStyleColor(1)
       imgui.Separator()
    end
    --imgui.TextUnformatted(string.format("LC: %d, LI: %d, CP: %d, CPO: %d",FWLXCL_MainArea.LastCheckable,FWLXCL_MainArea.LastItem,FWLXCL_MainArea.CursorPos,FWLXCL_MainArea.CursorPosOld))
@@ -423,6 +424,7 @@ local function FWLXCL_UI_Bottom_Bar()
     if imgui.Button(ButtonText.C,Buttons.W,Buttons.H) then
         if FWLXCL_MainArea.Mode == "ClistPage" then FWLXCL_MainArea.Mode = "IndexPage"
         elseif FWLXCL_MainArea.Mode == "IndexPage" then if FWLXCL_MainArea.ClistNum < 0 then FWLXCL_MainArea.ClistNum = 1 end FWLXCL_MainArea.Mode = "ClistPage" end
+        FWLXCL_Window_Title()
     end
     FWLXCL_ItemTooltip(ButtonText.C_TT)
     imgui.SameLine()
@@ -437,6 +439,14 @@ end
 FWLXCHECKLIST WINDOW HANDLERS
 
 ]]
+--[[ Refresh the window title ]]
+function FWLXCL_Window_Title()
+    if FWLXCL_MainArea.CListName ~= "" and FWLXCL_MainArea.Mode == "ClistPage" then
+       float_wnd_set_title(FWLXCL_Window_ID,FWLXCL_UtilityName.." ("..FWLXCL_MainArea.CListName..")")
+    else
+       float_wnd_set_title(FWLXCL_Window_ID,FWLXCL_UtilityName)
+    end
+end
 --[[ Show Window ]]
 function FWLXCL_Window_Open()
     FWLXCL_Window.W = FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Window","Size_W",2)
@@ -452,7 +462,7 @@ function FWLXCL_Window_Open()
     -- Build the window
     FWLXCL_Window_ID = float_wnd_create(FWLXCL_Window.W,FWLXCL_Window.H,1,true)
     float_wnd_set_position(FWLXCL_Window_ID,FWLXCL_Window.X,FWLXCL_Window.Y)
-    float_wnd_set_title(FWLXCL_Window_ID,FWLXCL_UtilityName)
+    FWLXCL_Window_Title()
     float_wnd_set_imgui_builder(FWLXCL_Window_ID,"FWLXCL_Window_Build")
     float_wnd_set_onclose(FWLXCL_Window_ID, "FWLXCL_Window_Close")
     FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Open",2,1)
@@ -468,7 +478,7 @@ function FWLXCL_Window_Close(FWLXCL_Window_ID)
     end
     FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_W",2,FWLXCL_Window.W) -- Store window width
     FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Size_H",2,FWLXCL_Window.H) -- Store window height
-    if FWLXCL_Window_ID then float_wnd_destroy(FWLXCL_Window_ID) end
+    if FWLXCL_Window_ID then float_wnd_destroy(FWLXCL_Window_ID) FWLXCL_Window_ID = nil end
     FWLXCL_SetTableValue(FWLXCL_ConfigVars,"Window","Open",2,0)
     if FWLXCL_GetTableValue(FWLXCL_ConfigVars,"Verbose",0,2) == 1 then print("FWLXchecklist Window Closing") end
     FWLXCL_Menu_Watchdog(1)
@@ -529,7 +539,7 @@ function FWLXCL_Window_Build(FWLXCL_Window_ID,xpos,ypos)
             imgui.PushStyleColor(imgui.constant.Col.ButtonHovered,FWLXCL_ImguiColors.Active)
             imgui.PushStyleColor(imgui.constant.Col.ButtonActive,FWLXCL_ImguiColors.Active)
             FWLXCL_UI_Bottom_Bar()
-            imgui.PopStyleColor()
+            imgui.PopStyleColor(3)
         imgui.EndChild()
     else
         local button_h = 70
@@ -551,8 +561,10 @@ FWLXCHECKLIST FUNCTIONS
 function FWLXCL_Main_Loop()
    FWLXCL_Menu_Watchdog(1)
    -- Auto-hide FWLXCL window in external views when the option is enabled.
-   if FWLXCL_Window_ID ~= nil and not float_wnd_is_popped(FWLXCL_Window_ID) and FWLXCL_GetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2) == 1 then
-      if FWLXCL_DR_Ext_View[0] == 0 and FWLXCL_Window.Auto_Closed == 1 then float_wnd_set_visible(FWLXCL_Window_ID,1) FWLXCL_Window.Auto_Closed = 0 end
-      if FWLXCL_DR_Ext_View[0] == 1 and float_wnd_get_visible(FWLXCL_Window_ID) then float_wnd_set_visible(FWLXCL_Window_ID,0) FWLXCL_Window.Auto_Closed = 1 end
+   if FWLXCL_Window_ID ~= nil then
+      if not float_wnd_is_popped(FWLXCL_Window_ID) and FWLXCL_GetTableValue(FWLXCL_ConfigVars,"HideInExt",0,2) == 1 then
+         if FWLXCL_DR_Ext_View[0] == 0 and FWLXCL_Window.Auto_Closed == 1 then float_wnd_set_visible(FWLXCL_Window_ID,1) FWLXCL_Window.Auto_Closed = 0 end
+         if FWLXCL_DR_Ext_View[0] == 1 and float_wnd_get_visible(FWLXCL_Window_ID) then float_wnd_set_visible(FWLXCL_Window_ID,0) FWLXCL_Window.Auto_Closed = 1 end
+      end
    end
 end

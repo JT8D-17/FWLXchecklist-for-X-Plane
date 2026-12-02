@@ -88,7 +88,7 @@ local function FWLXCL_Dataref_Scan_Recursive(tbl,collected)
          -- Note: This assumes datarefs don't contain special chars other than letters, numbers, _, /, and [].
          local potential_refs = {}
          -- Match standard dataref patterns: word/word/word or word/word/word[num]. We specifically look for the sequence that looks like a path. To avoid matching "round(" or "closer_than(", we rely on the fact that those functions usually have a specific structure, but a simple regex for paths usually works because function names don't typically have slashes. Regex: Look for a letter, then any combination of alphanum, underscore, slash, bracket, ensuring it contains at least one slash (to confirm it's a path).
-         for matched in string.gmatch(str,"[%a%d][%w_/%[%]]*") do
+         for matched in string.gmatch(str,"[%a%d][%w_/%[%]-]*") do
             -- Filter candidates: must contain a slash to be a valid X-Plane dataref path
             if string.find(matched, "/") then
                -- Additional validation: Ensure it doesn't look like a function name attached (e.g. "round(" shouldn't match if it's just the word round without slash). Since we require "/", this filters out most false positives. Clean up any trailing characters that aren't part of the name/index e.g. if the regex grabbed "my/data[0]," -> strip comma
