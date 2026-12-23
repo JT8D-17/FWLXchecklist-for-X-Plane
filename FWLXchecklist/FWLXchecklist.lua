@@ -45,6 +45,7 @@ function FWLXCL_Main_1sec()
         if FWLXCL_Initialized then print("---> "..FWLXCL_UtilityName.." initialized.") end
     else
         FWLXCL_Main_Loop()
+        FWLXCL_Menu_Watchdog()
     end
 end
 do_often("FWLXCL_Main_1sec()")
