@@ -11,44 +11,35 @@ Disclaimer: Contains AI generated code from Ecosia AI (Mistral) and Lumo AI (var
 VARIABLES
 
 ]]
---[[
-
-DATAREFS
-
-]]
-local FWLXCL_DR_Paused = dataref_table("sim/time/paused")
 local FWLXCL_Dataref_Helpers = {} -- {{string,handle,old value},{string,handle,old value}}
 --[[
 
 FUNCTIONS
 
 ]]
---[[ Helper: Dataref accessor, using a handle and index as an input. Had to use LuaJIT's FFI because the FWL functions are partially broken. ]]
+--[[ Helper: Dataref accessor, using a handle and index as an input ]]
 local function FWLXCL_Dataref_Accessor(handle,index)
-   local num_index = tonumber(index) -- Safety
+   local value = {}
    if handle ~= nil then
       local dref_type = XPLMGetDataRefTypes(handle) -- Converts the dataref type integer into a bit field
       if dref_type ~= nil and dref_type > 0 then -- Only proceed if the dataref returned a bit field.
          if dref_type >= 32  then -- Dataref author wanted this to be a data field (== 32) or is an idiot (>32)
             print("FWLXCL: Dataref types >= 32 are not supported.")
-         elseif dref_type >= 24 and dref_type < 32 then -- Dataref is binned primarily as type floar array
-            local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
-            return value[0] -- Return first value from array
+         elseif dref_type >= 24 and dref_type < 32 then -- Dataref is binned primarily as type float array
+            value = XPLMGetDatavf(handle,0,XPLMGetDatavf(handle),true) -- Return the values from the float array dataref as a Lua table
+            return value[index+1] -- Return the first value from the table
          elseif dref_type >= 16 and dref_type < 24 then -- Dataref is primarily of type integer array
-            local value = FWLXCL_ffi.new("int[1]") -- Define an integer array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavi(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
-            return value[0] -- Return first value from array
+            value = XPLMGetDatavi(handle,0,XPLMGetDatavi(handle),true) -- Return the values from the integer array dataref as a Lua table
+            return value[index+1] -- Return the first value from the array
          elseif dref_type >= 8 and dref_type < 16 then -- Dataref is primarily of type float array
-            local value = FWLXCL_ffi.new("float[1]") -- Define a float array with a dimension of 1
-            FWLXCL_XPLM.XPLMGetDatavf(handle,FWLXCL_ffi.cast("int *",value),num_index,1) -- Get 1 value at the index from the dataref handle
-            return value[0] -- Return first value from array
+            value = XPLMGetDatavf(handle,0,XPLMGetDatavf(handle),true) -- Return the values from the float array dataref as a Lua table
+            return value[index+1] -- Return the first value from the table
          elseif dref_type >= 4 and dref_type < 8 then -- Dataref is primarily of type double
-            return FWLXCL_XPLM.XPLMGetDatad(handle)
+            return XPLMGetDatad(handle)
          elseif dref_type >= 2 and dref_type < 4 then -- Dataref is primarily of type float
-            return FWLXCL_XPLM.XPLMGetDataf(handle)
+            return XPLMGetDataf(handle)
          elseif dref_type == 1 then -- Dataref is of type integer
-            return FWLXCL_XPLM.XPLMGetDatai(handle)
+            return XPLMGetDatai(handle)
          end
       else
          print("FWLXCL Warning: Unknown dataref type detected, returning zero.")

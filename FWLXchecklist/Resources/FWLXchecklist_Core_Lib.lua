@@ -10,7 +10,7 @@ VARIABLES
 
 ]]
 FWLXCL_UtilityName = "FWLXchecklist"   -- Name of the script
-FWLXCL_ConfigFile = MODULES_DIRECTORY.."FWLXchecklist/z_Config.cfg" -- Path to config file
+FWLXCL_ConfigFile = SCRIPT_DIRECTORY.."z_Config.cfg" -- Path to config file
 FWLXCL_ChecklistFile = ""
 -- Configuration variables for FWLXchecklist
 FWLXCL_ConfigVars = {
@@ -34,6 +34,7 @@ FWLXCL_ConfigVars = {
     {"NoVRTooltips",0}, -- Suppress tooltips in VR
     {"HideInExt",1}, -- Auto-Hide FWLXCL in external views
     {"Verbose",1}, -- Verbose output (to developer console)
+    {"FontSize",1} -- Changes the font size
 }
 --[[ The container for FWLXCL color definition: {{white,1.0,1.0,1.0},{red,0.5,0.5,0.5},...} ]]
 FWLXCL_Checklist_Colors = {}
@@ -45,58 +46,6 @@ FWLXCL_Checklist_Colors = {}
 }
 ]]
 FWLXCL_Checklist_Pages = {}
---[[
-
-LUA FOREIGN FUNCTION INTERFACE (FFI)
-
-]]
-FWLXCL_XPLM = nil                              -- Define namespace for XPLM library
-if SYSTEM == "IBM" then FWLXCL_XPLM = FWLXCL_ffi.load("XPLM_64")  -- Windows 64bit
-    elseif SYSTEM == "LIN" then FWLXCL_XPLM = FWLXCL_ffi.load("Resources/plugins/XPLM_64.so")  -- Linux 64bit (Requires "Resources/plugins/" for some reason)
-    elseif SYSTEM == "APL" then FWLXCL_XPLM = FWLXCL_ffi.load("Resources/plugins/XPLM.framework/XPLM") -- 64bit MacOS (Requires "Resources/plugins/" for some reason)
-    else return
-end
-if FWLXCL_XPLM ~= nil then print(string.format("FWLXchecklist FFI successfully initialized for %s",FWLXCL_ffi.os)) end
--- C definitions for the FFI
-FWLXCL_ffi.cdef([[
-    /* XPLMUtilities */
-    typedef void *XPLMCommandRef;
-    /* XPLMMenus */
-    typedef int XPLMMenuCheck;
-    typedef void *XPLMMenuID;
-    typedef void (*XPLMMenuHandler_f)(void *inMenuRef,void *inItemRef);
-    XPLMMenuID XPLMFindPluginsMenu(void);
-    XPLMMenuID XPLMFindAircraftMenu(void);
-    XPLMMenuID XPLMCreateMenu(const char *inName, XPLMMenuID inParentMenu, int inParentItem, XPLMMenuHandler_f inHandler,void *inMenuRef);
-    void XPLMDestroyMenu(XPLMMenuID inMenuID);
-    void XPLMClearAllMenuItems(XPLMMenuID inMenuID);
-    int XPLMAppendMenuItem(XPLMMenuID inMenu,const char *inItemName,void *inItemRef,int inDeprecatedAndIgnored);
-    int XPLMAppendMenuItemWithCommand(XPLMMenuID inMenu,const char *inItemName,XPLMCommandRef inCommandToExecute);
-    void XPLMAppendMenuSeparator(XPLMMenuID inMenu);
-    void XPLMSetMenuItemName(XPLMMenuID inMenu,int inIndex,const char *inItemName,int inForceEnglish);
-    void XPLMCheckMenuItem(XPLMMenuID inMenu,int index,XPLMMenuCheck inCheck);
-    void XPLMCheckMenuItemState(XPLMMenuID inMenu,int index,XPLMMenuCheck *outCheck);
-    void XPLMEnableMenuItem(XPLMMenuID inMenu,int index,int enabled);
-    void XPLMRemoveMenuItem(XPLMMenuID inMenu,int inIndex);
-    /* XPLMDataAccess */
-    typedef void *XPLMDataRef;
-    typedef int XPLMDataTypeID;
-    XPLMDataRef XPLMFindDataRef(const char *inDataRefName);
-    XPLMDataTypeID XPLMGetDataRefTypes(XPLMDataRef inDataRef);
-    int XPLMCanWriteDataRef(XPLMDataRef inDataRef);
-    int XPLMGetDatai(XPLMDataRef inDataRef);
-    void XPLMSetDatai(XPLMDataRef inDataRef,int inValue);
-    float XPLMGetDataf(XPLMDataRef inDataRef);
-    void XPLMSetDataf(XPLMDataRef inDataRef,float inValue);
-    double XPLMGetDatad(XPLMDataRef inDataRef);
-    void XPLMSetDatad(XPLMDataRef inDataRef,double inValue);
-    int XPLMGetDatavi(XPLMDataRef inDataRef,int *outValues,int inOffset,int inMax);
-    void XPLMSetDatavi(XPLMDataRef inDataRef,int *inValues,int inoffset,int inCount);
-    int XPLMGetDatavf(XPLMDataRef inDataRef,int *outValues,int inOffset,int inMax);
-    void XPLMSetDatavf(XPLMDataRef inDataRef,float *inValues,int inoffset,int inCount);
-    int XPLMGetDatab(XPLMDataRef inDataRef,void *outValue,int inOffset,int inMaxBytes);
-    void XPLMSetDatab(XPLMDataRef inDataRef,void *inValue,int inOffset,int inLength);
-    ]])
 --[[
 
 TABLE ACCESSOR FUNCTION LIBRARY

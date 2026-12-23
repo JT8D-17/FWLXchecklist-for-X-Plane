@@ -13,15 +13,10 @@ No AI generated code was used without checking, changes and adaptions. All code 
 REQUIREMENTS
 
 ]]
-if not SUPPORTS_FLOATING_WINDOWS then
-	print("Imgui not supported by your FlyWithLua version. Please update to the latest release")
-	return
-end
 --[[ Required modules,DO NOT MODIFY LOAD ORDER! ]]
-FWLXCL_ffi = require ("ffi")                       -- LuaJIT FFI module
-require("FWLXchecklist/FWLXchecklist_Core_Lib") -- Library file
-require("FWLXchecklist/FWLXchecklist_Core_Drefs")   -- Library file
-require("FWLXchecklist/FWLXchecklist_UI_Lib")   -- Library file
+dofile(SCRIPT_DIRECTORY.."Resources/FWLXchecklist_Core_Lib.lua") -- Library file
+dofile(SCRIPT_DIRECTORY.."Resources/FWLXchecklist_Core_Drefs.lua")   -- Library file
+dofile(SCRIPT_DIRECTORY.."Resources/FWLXchecklist_UI_Lib.lua")   -- Library file
 --[[
 
 VARIABLES
@@ -58,7 +53,7 @@ do_often("FWLXCL_Main_1sec()")
 EXIT
 
 ]]
-do_on_exit("FWLXCL_Menu_CleanUp()")
+do_on_exit("FWLXCL_UI_Shutdown()")
 --[[
 
 MACROS AND COMMANDS
