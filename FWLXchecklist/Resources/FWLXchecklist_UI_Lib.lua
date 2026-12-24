@@ -187,9 +187,14 @@ function FWLXCL_ItemTooltip(string)
 end
 --[[ Reloads a Checklist ]]
 function FWLXCL_Checklist_Reload()
-   FWLXCL_Checklist_Colors = {}
-   FWLXCL_Checklist_Pages = {}
-   FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
+    FWLXCL_Checklist_Colors = {}
+    FWLXCL_Checklist_Pages = {}
+    local file_list = FWLXCL_GetFileList(AIRCRAFT_PATH,"clist") -- Check if there is a clist file in the aircraft folder
+    if #file_list > 0 then -- If yes, parse the first file in the list
+        FWLXCL_ChecklistFile = file_list[1]
+        logMsg("FWLXCL: Found checklist "..FWLXCL_ChecklistFile..", starting parse")
+        FWLXCL_ChecklistParse(FWLXCL_ChecklistFile) -- See FWLXchecklist_Core_Lib.lua
+    end
 end
 --[[ Manually checks an item, used for the key command ]]
 function FWLXCL_Manual_Check()
@@ -366,7 +371,7 @@ local function FWLXCL_UI_Top_Bar()
     FWLXCL_ItemTooltip("Cycle the font size (small, medium, large)")
     imgui.NextColumn()
     if FWLXCL_MainArea.Mode == "IndexPage" then
-        if imgui.Button("RELOAD "..FWLXCL_ChecklistFile.." ("..(#FWLXCL_Checklist_Pages-1).." CHECKLISTS)",(FWLXCL_Window.W-80),(FWLXCL_Styling.TopBar_H/2)) then FWLXCL_Checklist_Reload() end
+        if imgui.Button("RELOAD "..FWLXCL_ChecklistFile.." ("..(#FWLXCL_Checklist_Pages).." CHECKLISTS)",(FWLXCL_Window.W-80),(FWLXCL_Styling.TopBar_H/2)) then FWLXCL_Checklist_Reload() end
         FWLXCL_ItemTooltip("Click to reload "..FWLXCL_ChecklistFile)
     end
     if FWLXCL_MainArea.Mode == "ClistPage" then

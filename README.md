@@ -137,7 +137,7 @@ The first column indicates a checklistitem's status:
 	- Checklist items marked with an "A" button have automatic dataref evaluations assigned. The tooltip will state all datarefs and evaluations, as well as logical operators that are part of this item.    
 	If you have "auto-check items" enabled in the plugin menu (see above), the item will be checked automatically on successful evaluation. If not, you will have to this manually by clicking it or using "Check Current Item" from the plugins menu or with the `FWLXchecklist/Item/Check` command.   
 	- If an item has an "M" button, it has no dataref evaluations and must be checked manually with the same methods stated above.   
-	- If the buttons have an exclamation mark "!", the top most button with this sign has an error in its dataref evaluation. Check the tooltip for details to track downn the source. The item can still be checked manually. 
+	- If the buttons have an exclamation mark "!", the top most button with this sign has an error in its dataref evaluation and an error message will be displayed below (see FWLXCL_Error.jpeg in "images"). Check the tooltip for details to track down the source. The item can still be checked manually. 
 	- An item that was successfully checked will state "OK" (for lack of an adequate way to display a checkmark).
 
 The three buttons on the bottom of thee window do the following:
