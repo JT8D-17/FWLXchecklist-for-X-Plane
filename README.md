@@ -72,10 +72,10 @@ This returns 1 when the value has increased by `>= 0` and otherwise returns 0.
 
 ### 1.2 Not supported
 
-- Mathematical operations on values in dataref evaluations, i.e. no addition, subtraction, multiplication, etc.
+- Mathematical operations on values in dataref evaluations, i.e. no addition, subtraction, multiplication, etc. I've rarely seen these used in practice and implementing them was too much eeffort for too little benefit.
 - `sw_iteminfo`, which can not be checked manually and always requires a dataref. Its usage would block any checklist progress whatsoever if the dataref evaluation fails due to some bug, so I left this out. Replace this with `sw_item` or `sw_item_c`.
 - `sw_remark`, which is only for the speech synthesizer. Since speech synthesis support in X-Plane is dodgy across operating systems, especially Linux (which I use), supporting this does not make any sense for me.
-- `sw_show`, which displays a checklist under a certain condition. Since it's difficult to implement this and already controversial in the original Xchecklist specification (see Xchecklist manual section 10.6), I left it out.
+- `sw_show`, which displays a checklist under a certain condition. Since it's difficult to implement this and already controversial in the original Xchecklist specification (see section 10.6 in the Xchecklist manual), I left it out.
 
 &nbsp;
 
@@ -83,9 +83,7 @@ This returns 1 when the value has increased by `>= 0` and otherwise returns 0.
 
 Requires [FlyWithLua NG+](https://forums.x-plane.org/files/file/82888-flywithlua-ng-next-generation-plus-edition-for-x-plane-11-12-win-lin-mac/) version 2.9.1 or higher/newer.
 
-Click the green "<> Code" button, then select "Download Zip" to download.
-
-Unzip the downloaded archive and move the "FWLXchecklist" folder into "Resources/plugins/FlyWithLua/Scripts"
+Get the latest release from the [Releases](https://github.com/JT8D-17/FWLXchecklist-for-X-Plane/releases) page and follow the instructions in the release notes.
 
 &nbsp;
 
